@@ -1,7 +1,7 @@
 # Blender compatibility
 
 **Blender 4.2 remains the minimum target.** Compatibility covers every release
-family through 5.2; no version bump or minimum-version increase was made.
+family through 5.3; no minimum-version increase was made.
 Controls retain the shared glass, motion, theme and owner-aware context actions.
 Backends are available only where the selected Blender release and OS provide them.
 
@@ -17,6 +17,7 @@ Backends are available only where the selected Blender release and OS provide th
 | 5.0.1 | Passed | Passed |
 | 5.1.2 | Passed | Passed |
 | 5.2.2 LTS | Passed | Passed |
+| 5.3.0 (`02f0899d78e3`) | Passed native smoke and Metal consumer checks | Passed hosted native smoke; desktop GPU QA pending |
 
 These are exact official builds, not every historical patch or a custom build.
 Other patches need their own compiled, tested artifact. The target remains all
@@ -69,6 +70,36 @@ python tools/native/run_smoke.py build/native/build-result.json
 Use `--blender /path/to/blender` for a matching installed runtime. Build and test
 on the target OS/architecture. Never broaden a manifest's build hash to admit an
 untested patch. Rebuild after changing fingerprinted bridge files.
+
+### Adding a newer exact build
+
+The developer builder accepts `--package-root /path/to/CamKeys/_vendor/beyond_ui`
+to compile the consumer's pinned native source without replacing its other UI
+code or existing platform packages. It verifies vendor provenance before writing,
+then updates only the new package, catalog and vendor inventory. An edited vendor
+tree is rejected. Both `.h` and `.hh` main-thread headers are read from the exact
+Blender source archive; unknown declarations remain errors.
+
+Run CamKeys `python tools/check_bui_adapters.py --blender /path/to/blender` before
+distribution. It checks every packaged platform's fingerprints and the selected
+executable's exact admission. Its ZIP check also validates packaged native files.
+This is developer preflight, not a runtime compiler or background updater.
+
+The native compatibility workflow accepts one stock version for manual Windows
+builds, including 5.3.0. Windows packages retain OpenGL and Vulkan declarations.
+The 5.3 software GPU jobs exercise both shader paths on Linux; these do not qualify
+Windows desktop rendering. Keep signed-in Windows/NVIDIA tests separate.
+
+On 2026-12-05 the CamKeys macOS 5.3.0 adapter passed native context/enum/driver/
+Favorites tests. Live Forced Perspective rendered 98 controls with glass and no
+host, draw or input errors after an interface-only refresh. The disposable Metal
+consumer test passed dialogs, menus and property ownership, then failed an
+existing curve-point deletion assertion that also fails on unchanged 5.2.2.
+Neither run stole focus. Windows 5.3.0 now ships an exact official ZIP-build adapter.
+[Hosted native smoke](https://github.com/tdw46/Blender-Beyond-UI/actions/runs/47614142397)
+passed context restoration, dynamic enums, property ABI, driver clipboard, Favorites
+and custom property context. Linux software OpenGL and Vulkan checks also passed
+on 5.3.0. Signed-in Windows GPU interaction remains untested for this update.
 
 ## Windows/NVIDIA check
 

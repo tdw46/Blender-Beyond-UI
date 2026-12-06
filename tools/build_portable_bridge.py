@@ -11,6 +11,33 @@ def sha(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def thread_declaration(checkout):
+    candidates = [checkout / "source/blender/blenlib" / name
+                  for name in ("BLI_threads.hh", "BLI_threads.h")]
+    path = next((path for path in candidates if path.is_file()), None)
+    if path is None:
+        raise ValueError("Exact Blender source has no supported BLI_threads header")
+    text = path.read_text()
+    declaration = re.search(r"^int BLI_thread_is_main\((?:void)?\);", text, re.M)
+    if declaration is None:
+        raise ValueError("Missing main-thread declaration")
+    return ('extern "C" ' if 'extern "C"' in text else '') + declaration[0]
+
+
+def vendor_record(root):
+    path = root / "vendor-record.json"
+    if not path.exists():
+        return None
+    record = json.loads(path.read_text())
+    actual = {p.relative_to(root).as_posix(): sha(p) for p in root.rglob("*")
+              if p.is_file() and "__pycache__" not in p.parts
+              and p.name not in {"vendor-record.json", ".DS_Store"}
+              and p.suffix not in {".pyc", ".pyo"}}
+    if actual != record.get("files"):
+        raise ValueError("Vendored files were edited; reconcile provenance before building")
+    return record
+
+
 def run(args, *, cwd=None, output=None):
     result = subprocess.run(
         [str(a) for a in args],
@@ -79,10 +106,12 @@ def main():
     ap.add_argument("--workspace", type=Path, required=True)
     ap.add_argument("--blender", type=Path)
     ap.add_argument("--runtime-only", action="store_true")
-    ap.add_argument(
-        "--destination", type=Path, default=ROOT / "beyond_ui/_native/packages"
-    )
+    ap.add_argument("--package-root", type=Path, default=ROOT / "beyond_ui")
+    ap.add_argument("--destination", type=Path)
     args = ap.parse_args()
+    package_root = args.package_root.resolve()
+    destination = args.destination or package_root / "_native/packages"
+    record = vendor_record(package_root)
     work = args.workspace.resolve()
     work.mkdir(parents=True, exist_ok=True)
     version = args.version
@@ -170,9 +199,9 @@ def main():
             json.dumps(dict(blender=str(blender), version=version, build_hash=build))
         )
         return
-    out = args.destination.resolve() / key / build
+    out = destination.resolve() / key / build
     out.mkdir(parents=True, exist_ok=True)
-    source = ROOT / "beyond_ui/_native/bridge_portable.cpp"
+    source = package_root / "_native/bridge_portable.cpp"
     archive = download(
         "https://github.com/blender/blender/archive/" + build + ".tar.gz",
         work / "source.tar.gz",
@@ -241,14 +270,7 @@ def main():
         if len(matches) != 1:
             raise ValueError("Cannot extract exact declaration: " + name)
         declarations.append(matches[0])
-    threads = (checkout / "source/blender/blenlib/BLI_threads.h").read_text()
-    declaration = re.search(r"^int BLI_thread_is_main\((?:void)?\);", threads, re.M)
-    if declaration is None:
-        raise ValueError("Missing main-thread declaration")
-    thread_decl = declaration[0]
-    if 'extern "C"' in threads:
-        thread_decl = 'extern "C" ' + thread_decl
-    declarations.append(thread_decl)
+    declarations.append(thread_declaration(checkout))
     text = "\n".join(declarations)
     if family >= 51:
         text = "namespace blender {\n" + text + "\n}"
@@ -333,7 +355,7 @@ def main():
         ),
         sources={"bridge_portable.cpp": sha(source)},
         adapters={
-            name: sha(ROOT / "beyond_ui" / name)
+            name: sha(package_root / name)
             for name in (
                 "hosts/portable.py",
                 "hosts/portable_actions.py",
@@ -538,13 +560,22 @@ def main():
     manifest.update(library=binary.name, binary_sha256=sha(binary))
     target = out / "manifest.json"
     target.write_text(json.dumps(manifest, indent=2) + "\n", newline="\n")
-    catalog_path = ROOT / "beyond_ui/_native/catalog.json"
+    catalog_path = package_root / "_native/catalog.json"
     catalog = json.loads(catalog_path.read_text())
     catalog["packages"][key + "/" + build] = dict(
-        directory=out.relative_to(ROOT / "beyond_ui/_native").as_posix(),
+        directory=out.relative_to(package_root / "_native").as_posix(),
         manifest_sha256=sha(target),
     )
     catalog_path.write_text(json.dumps(catalog, indent=2) + "\n", newline="\n")
+    if record is not None:
+        for path in (catalog_path, target, binary):
+            record["files"][path.relative_to(package_root).as_posix()] = sha(path)
+        record["working_tree_changes"] = True
+        record.setdefault("native_builds", {})[key + "/" + build] = dict(
+            version=version, builder="tools/build_portable_bridge.py",
+            builder_sha256=sha(Path(__file__)), manifest_sha256=sha(target))
+        (package_root / "vendor-record.json").write_text(
+            json.dumps(record, indent=2) + "\n", encoding="utf8", newline="\n")
     (work / "build-result.json").write_text(
         json.dumps(
             dict(
