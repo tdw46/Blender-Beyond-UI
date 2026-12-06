@@ -1,7 +1,7 @@
 # Blender compatibility
 
 **Blender 4.2 remains the minimum target.** Compatibility covers every release
-family through 5.2, with macOS 5.3.0 added below; no minimum-version increase was made.
+family through 5.3; no minimum-version increase was made.
 Controls retain the shared glass, motion, theme and owner-aware context actions.
 Backends are available only where the selected Blender release and OS provide them.
 
@@ -17,7 +17,7 @@ Backends are available only where the selected Blender release and OS provide th
 | 5.0.1 | Passed | Passed |
 | 5.1.2 | Passed | Passed |
 | 5.2.2 LTS | Passed | Passed |
-| 5.3.0 (`02f0899d78e3`) | Passed in CamKeys vendored package | Build and qualification pending |
+| 5.3.0 (`02f0899d78e3`) | Passed native smoke and Metal consumer checks | Passed hosted native smoke; desktop GPU QA pending |
 
 These are exact official builds, not every historical patch or a custom build.
 Other patches need their own compiled, tested artifact. The target remains all
@@ -95,8 +95,11 @@ Favorites tests. Live Forced Perspective rendered 98 controls with glass and no
 host, draw or input errors after an interface-only refresh. The disposable Metal
 consumer test passed dialogs, menus and property ownership, then failed an
 existing curve-point deletion assertion that also fails on unchanged 5.2.2.
-Neither run stole focus. Windows 5.3.0 remains pending: the trusted laptop runner
-was unreachable, and the prepared CI changes have not been committed or pushed.
+Neither run stole focus. Windows 5.3.0 now ships an exact official ZIP-build adapter.
+[Hosted native smoke](https://github.com/tdw46/Blender-Beyond-UI/actions/runs/47614142397)
+passed context restoration, dynamic enums, property ABI, driver clipboard, Favorites
+and custom property context. Linux software OpenGL and Vulkan checks also passed
+on 5.3.0. Signed-in Windows GPU interaction remains untested for this update.
 
 ## Windows/NVIDIA check
 
