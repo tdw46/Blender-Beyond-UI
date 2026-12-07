@@ -241,7 +241,11 @@ def main():
         if len(matches) != 1:
             raise ValueError("Cannot extract exact declaration: " + name)
         declarations.append(matches[0])
-    threads = (checkout / "source/blender/blenlib/BLI_threads.h").read_text()
+    thread_headers = checkout / "source/blender/blenlib"
+    threads_path = thread_headers / "BLI_threads.hh"
+    if not threads_path.exists():
+        threads_path = thread_headers / "BLI_threads.h"
+    threads = threads_path.read_text()
     declaration = re.search(r"^int BLI_thread_is_main\((?:void)?\);", threads, re.M)
     if declaration is None:
         raise ValueError("Missing main-thread declaration")
