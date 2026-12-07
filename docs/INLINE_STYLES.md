@@ -300,3 +300,18 @@ operator buttons inside one styled group surface. The selected choice retains
 its highlight. Inactive choices share the enclosing outline and show hover
 feedback over their own hit areas. Bindings and keyboard navigation are
 identical to the individual segment presentation.
+
+### Finite attention for primary actions
+
+Use `bui.style(layout, attention=True)` immediately after an action button.
+On first visible paint, it plays three gentle glow cycles over six seconds,
+using the shared Motion clock and source release spring. Its logical hit target
+stays fixed. Hide, clipping, disable, popup entry and parent motion policies
+cancel it. Repeated paints do not restart it. `attention=False` clears the
+request; a later explicit `True` can rearm it.
+
+The glow submits three retained rounded borders using theme accent colors.
+It adds no framebuffer capture, blur pass, shader compilation or timer. The
+existing host schedules only the finite active window. Native layouts remain
+ordinary buttons. The Windows compiled painter and its admission hashes are
+unchanged; this presentation layer uses the same GPU primitives on each backend.

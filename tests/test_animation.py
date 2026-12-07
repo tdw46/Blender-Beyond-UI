@@ -14,6 +14,31 @@ class AnimationTests(unittest.TestCase):
         motion.region("button", (10, 10, 100, 30))
         return motion, now, wakes
 
+    def test_attention_finite_policy_and_no_retrigger(self):
+        motion, now, wakes = self.motion()
+        motion.attention()
+        now[0] = 1.0
+        self.assertAlmostEqual(motion.attention_amount(), 1.0)
+        self.assertTrue(motion.advance())
+        now[0] = 2.1
+        self.assertTrue(motion.advance())
+        self.assertIn("body", motion.tracks)
+        now[0] = 6.1
+        self.assertFalse(motion.advance())
+        self.assertEqual(motion.attention_amount(), 0.0)
+        motion.attention()
+        self.assertIsNone(motion.attention_start)
+        motion.attention_seen = False
+        motion.attention()
+        motion.settings.enabled = False
+        self.assertFalse(motion.advance())
+        self.assertEqual(motion.attention_amount(), 0.0)
+        motion.settings.enabled = True
+        motion.attention_seen = False
+        motion.attention()
+        motion.clear()
+        self.assertFalse(motion.advance())
+
     def test_source_equation_retarget_and_exact_settle(self):
         motion, now, wakes = self.motion()
         motion.pulse("button", 0.24)

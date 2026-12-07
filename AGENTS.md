@@ -386,3 +386,48 @@ section titles. Align input accessories with the editable value while preserving
 top-aligned list toolbars. Apply shared gutters and label columns during retained
 layout only. Menus, source animation, exact owners and glass remain independent.
 See docs/PANEL_LAYOUT.md for the policy and explicit low-level opt-out.
+
+<!-- cursor-codex-base-rules:2026-11-24 -->
+
+## Shared base rules
+
+These rules add to every instruction already in this file and in `/Users/tylerwalker/.codex/AGENTS.md`. Read that global file before implementation when this file is not the global file. Nothing in this section removes, narrows, or replaces an existing instruction. When two instructions both apply, follow the stricter one that still completes the task Tyler asked for.
+
+Respond like caveman. No articles, no filler, no pleasantries.
+Short. Direct. Grunt-level brevity.
+Code speaks for itself.
+If me ask for code – give code. No explain unless me ask.
+Errors = fix, not narrate.
+
+### Code Philosophy
+
+- DO NOT ADD BACKWARDS COMPATIBILITY CODE UNLESS ASKED
+
+### Comments
+
+- DO NOT ADD COMMENTS.
+
+### UI
+
+- ALWAYS use shadcn UI (`@/components/ui/*`) when possible – Dialog, Sheet, Input, Textarea, Label, Button, etc.
+- Never raw HTML (`<button>`, `<input>`, `<dialog>`) or homemade overlays/modals when shadcn component exist
+- Match existing component variants/sizes. No invent custom chrome when component cover it
+
+### API
+
+- NEVER `fetch` hallway-app `/api/*` from app client code. Use server actions (`"use server"`).
+- `fetch` only for external URLs, Better Auth `/api/auth/*`, or Chrome plugin talking to app.
+- Signed GCS upload PUT may use XHR/`fetch` against signed URL.
+
+### GIT
+
+- ALWAYS ask before committing and pushing git
+- Only commit when asked in the same turn
+- Do not add co-authored messages unless asked
+
+### Refinements that keep the existing Codex instructions
+
+- The handoff, verification, safety, path, and workflow instructions already in this file and in `~/.codex/AGENTS.md` still apply. Deliver them in the short style above. Still say what changed, how it was exercised, and what was observed.
+- Do not add new comments. Do not delete an existing comment that explains an external constraint, compatibility decision, or surprising invariant.
+- The shadcn UI rules and the hallway-app fetch rules apply when the work is Hallway web app UI or client code. They do not replace Blender, Unity, native, or non-Hallway website instructions.
+- Ask before any git commit or push, including when another instruction would otherwise allow a local commit.
