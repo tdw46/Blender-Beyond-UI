@@ -22,7 +22,7 @@ class RECOVERY_PT_panel(bpy.types.Panel):
         self.layout.operator('recovery.refuse')
         self.layout.prop(context.scene.render, 'film_transparent')
 
-ui=AddonUI(__name__)
+ui=AddonUI(__name__,defer_panel_input=True)
 state={'phase':0}
 window=bpy.context.window
 area=next(a for a in window.screen.areas if a.type=='VIEW_3D')
@@ -46,6 +46,7 @@ def tick():
             area.spaces.active.show_region_ui=True
             ui.register(RECOVERY_PT_panel)
         elif phase==1:
+            assert not ui._runtime.running, "Panel input was started before the panel was drawn"
             region.active_panel_category='Recovery';area.tag_redraw()
         elif phase==2:
             assert ui._runtime.running

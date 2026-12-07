@@ -290,6 +290,7 @@ class Menu:
             if isinstance(key, tuple) and key[0] == "row":
                 del self.motion.tracks[key]
         self.motion.regions.clear()
+        self.motion.lifts.clear()
         self.motion.hover = self.motion.pressed = None
         self.motion.pulse("search", 0.06)
 

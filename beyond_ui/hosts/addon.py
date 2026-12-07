@@ -49,6 +49,7 @@ class Runtime:
         self.hosts, self.canvases, self.classes = {}, {}, []
         self.preview_banks = {}
         self.running = set()
+        self.failed_inputs = set()
         self.active = False
         self.generation = 0
         self.registry = ShortcutRegistry(config.owner)
@@ -168,6 +169,7 @@ class Runtime:
         def before_load(*args):
             runtime.native_scroll.clear()
             runtime.generation += 1
+            runtime.failed_inputs.clear()
             runtime.running.clear()
             from .. import typed_pick
             typed_pick.clear()
@@ -274,10 +276,15 @@ class Runtime:
         if any(h.bridge for h in self.hosts.values()):
             namespace, name = self.input_id.split(".")
             op = getattr(getattr(bpy.ops, namespace), name)
+            visible = ({key[0] for host in self.hosts.values() for key in host.records}
+                       if self.config.defer_panel_input else None)
             for window in bpy.context.window_manager.windows:
-                if window.as_pointer() not in self.running:
+                key = window.as_pointer()
+                if key not in self.running and (visible is None or key in visible):
                     with bpy.context.temp_override(window=window):
-                        op("INVOKE_DEFAULT")
+                        result = op("INVOKE_DEFAULT")
+                    if self.config.defer_panel_input and "RUNNING_MODAL" not in result:
+                        self.failed_inputs.add(key)
         self.redraw()
         return None
 
@@ -288,7 +295,8 @@ class Runtime:
             if self.adopt and instance is not None:
                 self.draw_functions[definition](instance, context)
             return
-        if context.window.as_pointer() not in self.running:
+        window_key = context.window.as_pointer()
+        if window_key not in self.running and (not self.config.defer_panel_input or window_key in self.failed_inputs):
             native.operator(self.input_id, text="Enable Panel Input")
         key = host._key(context)
         # Active context changes revoke all captured RNA rather than guessing names.
@@ -331,8 +339,7 @@ class Runtime:
                     and not canvas.edit.closed and canvas.edit.binding.valid()):
                 canvas._author_revision = None
                 canvas.visible = True
-                if not host.draw(native, context, canvas):
-                    native.label(text="Custom panel unavailable: " + host.reason, icon="INFO")
+                self.draw_canvas(host, native, context, canvas)
                 return
         state = self.layout_states.setdefault((definition, key), {})
         tape = None
@@ -387,8 +394,7 @@ class Runtime:
                 # through successive edits. Do not acknowledge the new tape:
                 # the first redraw after dismissal must apply the queued layout.
                 canvas.visible = True
-                if not host.draw(native, context, canvas):
-                    native.label(text="Custom panel unavailable: " + host.reason, icon="INFO")
+                self.draw_canvas(host, native, context, canvas)
                 return
         if cached is None or cached[0] != fingerprint:
             if cached is not None:
@@ -480,8 +486,7 @@ class Runtime:
             return
         self.errors.pop(definition.__name__, None)
         self.fallbacks.pop(definition.__name__, None)
-        if not host.draw(native, context, canvas):
-            native.label(text="Custom panel unavailable: " + host.reason, icon="INFO")
+        self.draw_canvas(host, native, context, canvas)
         # List/disclosure defaults can be initialized by construction/arrange.
         # Acknowledge that completed state, not its pre-construction snapshot.
         canvas._author_revision = (
@@ -489,6 +494,14 @@ class Runtime:
             if author_revision is not None else None
         )
         canvas._author_context = interaction_context
+
+    def draw_canvas(self, host, native, context, canvas):
+        if not host.draw(native, context, canvas):
+            native.label(text="Custom panel unavailable: " + host.reason, icon="INFO")
+        elif self.config.defer_panel_input:
+            key = context.window.as_pointer()
+            if key not in self.running and key not in self.failed_inputs:
+                self.schedule_start()
 
     def draw_error(self, definition, key, native, error, context=None, instance=None):
         self.errors[definition.__name__] = f"{type(error).__name__}: {error}"

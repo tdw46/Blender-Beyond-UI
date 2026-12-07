@@ -20,6 +20,7 @@ class AddonUI:
         stylesheet=None,
         layout_options=None,
         native_fallback=False,
+        defer_panel_input=False,
         popup_tint=0.15,
     ):
         if not isinstance(owner, str) or not owner:
@@ -28,6 +29,7 @@ class AddonUI:
 
         self.theme = Theme(popup_tint=popup_tint)
         self.owner = owner
+        self.defer_panel_input = defer_panel_input
         self.native_fallback = bool(native_fallback)
         self.commit = commit
         self.context_menu = context_menu

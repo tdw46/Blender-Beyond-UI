@@ -105,7 +105,7 @@ class PreviewCache:
                 raw = gpu.state.active_framebuffer_get().read_color(
                     0, 0, 96, 96, 4, 0, "FLOAT"
                 )
-                pixels = np.array(raw.to_list(), dtype=np.float32)
+                pixels = np.frombuffer(raw, dtype=np.float32).reshape(96, 96, 4).copy()
                 self.image_reads += 1
             if image.alpha_mode == "PREMUL":
                 pixels[:, :, :3] /= np.maximum(pixels[:, :, 3:4], 1e-6)

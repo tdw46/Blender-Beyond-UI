@@ -207,6 +207,27 @@ uv run python -m unittest discover -s tests -p 'test_*.py'
 uv run ruff check beyond_ui tests tools
 ```
 
+## Liquid glass
+
+Use a stylesheet to tune all its glass surfaces. Sizes and radii come from the
+existing control layout. The default optical profile is also available directly
+as `beyond_ui.GlassOptics()`.
+
+```python
+ui_style = StyleSheet(glass=dict(depth=0.55, bend=1.7, dispersion=1.4,
+                                 zoom=1.29, blur_px=0, saturation=1, rim_shine=0.8))
+```
+
+Depth is the refracting fraction of the shorter half-axis. Bend sets the pull
+in units of that depth. Set dispersion to zero for a single RGB lookup on the
+clear lens. Blur is measured in backdrop pixels. Menus can additionally select
+their shared frosted sheet level. Theme surfaces supply their tint. A direct
+`glass.lens` draw defaults to 3% white. Pass `optics=` for a single lens.
+
+Holding a control eases the zoom up by 0.16, the diameter up by 6%, and the rim
+toward full shine. Release reverses from the current lift. Logical hit bounds
+stay fixed. Reduced-motion settings suppress the lift animation.
+
 ## License
 
 GPL-3.0-or-later. Preserve the bundled [license](LICENSE),

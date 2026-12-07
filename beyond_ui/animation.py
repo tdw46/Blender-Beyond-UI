@@ -1,6 +1,7 @@
 """Source springs with finite lifetimes. No bpy, timer or GPU work on import."""
 
 from contextlib import contextmanager, nullcontext
+from .optics import active_lift, optical_scope
 from math import isfinite
 from time import monotonic
 from weakref import WeakSet
@@ -87,6 +88,7 @@ class Motion:
         self.regions = {}
         self.tracks = {}
         self.positions = {}
+        self.lifts = {}
         self.hover = self.pressed = self.pointer = None
         self.parents = ()
         self.bind(())
@@ -130,9 +132,10 @@ class Motion:
         return next((p.speed for p in reversed(self.parents) if p.speed != 1.0), 1.0)
 
     def clear(self):
-        changed = bool(self.tracks or self.positions)
+        changed = bool(self.tracks or self.positions or self.lifts)
         self.tracks.clear()
         self.positions.clear()
+        self.lifts.clear()
         self.hover = self.pressed = self.pointer = None
         if changed and self.wake:
             self.wake(self)
@@ -183,7 +186,13 @@ class Motion:
         for key, (start, _, _) in tuple(self.positions.items()):
             if not self.strength or (now - start) * self.speed >= 0.36:
                 del self.positions[key]
-        return bool(self.tracks or self.positions)
+        moving_lift = False
+        for key, (_, _, target) in tuple(self.lifts.items()):
+            if not self.strength or self.lift(key, now) == target:
+                del self.lifts[key]
+            else:
+                moving_lift = True
+        return bool(self.tracks or self.positions or moving_lift)
 
     def position(self, key, value):
         """Read-only eased switch travel; external changes settle immediately."""
@@ -204,6 +213,27 @@ class Motion:
             self.positions.pop(next(iter(self.positions)))
         self.positions[key] = (self.clock(), start, float(after))
         self.pulse(key, 0.24, toggle=True)
+
+    def lift(self, key, now=None):
+        if key is None or not self.strength:
+            return 0.0
+        track = self.lifts.get(key)
+        if track is None:
+            return float(self.pressed == key)
+        start, initial, target = track
+        elapsed = max(0.0, (self.clock() if now is None else now) - start)
+        value = target + (initial - target) * (0.82 ** (60.0 * elapsed * self.speed))
+        return target if abs(value - target) < 0.01 else value
+
+    def _press(self, key):
+        if self.pressed == key:
+            return
+        now = self.clock()
+        if self.pressed is not None and self.strength:
+            self.lifts[self.pressed] = (now, self.lift(self.pressed, now), 0.0)
+        if key is not None and self.strength:
+            self.lifts[key] = (now, self.lift(key, now), 1.0)
+        self.pressed = key
 
     def input(self, event, x, y):
         from .gpu.style import hover_impulse, velocity_impulse
@@ -236,14 +266,14 @@ class Motion:
         self.hover = target
         if event.type == "LEFTMOUSE":
             if event.value in {"PRESS", "DOUBLE_CLICK"}:
-                self.pressed = target
+                self._press(target)
                 if target is not None:
                     self.pulse(target, -0.10)
             elif event.value == "RELEASE":
                 if self.pressed is not None:
                     amount, angle = velocity_impulse(dx, -dy, dt)
                     self.pulse(self.pressed, max(0.24, amount), angle)
-                self.pressed = None
+                self._press(None)
         elif self.pressed is not None and (dx or dy):
             amount, angle = velocity_impulse(dx, -dy, dt)
             self.pulse(self.pressed, amount, angle)
@@ -251,9 +281,15 @@ class Motion:
     def deform(self, key, rect):
         """Transform retained geometry only. No allocation on the resting path."""
         shape, angle = self.sample(key)
-        if shape == (1.0, 1.0):
-            return _REST
-        return self._deformed(rect, shape, angle)
+        lift = self.lift(key) if self.lifts or self.pressed is not None else 0.0
+        deformation = _REST if shape == (1.0, 1.0) else self._deformed(rect, shape, angle)
+        return self._lifted(deformation, lift) if lift else deformation
+
+    @staticmethod
+    @contextmanager
+    def _lifted(deformation, lift):
+        with optical_scope(active_lift, lift), deformation:
+            yield
 
     @staticmethod
     @contextmanager

@@ -15,8 +15,9 @@ class CardSurfaces:
 
         info = gpu.types.GPUShaderCreateInfo()
         vary = gpu.types.GPUStageInterfaceInfo("bui_ordered_cards")
-        for type_name, name in (("VEC2", "uv"), ("VEC2", "pixel"), ("FLOAT", "blurMix")):
+        for type_name, name in (("VEC2", "uv"), ("VEC2", "lensLocal"), ("VEC2", "relativePixel")):
             vary.smooth(type_name, name)
+        vary.flat("FLOAT", "blurMix")
         vary.flat("INT", "drawID")
         vary.flat("INT", "paintLayer")
         info.vertex_in(0, "VEC2", "corner")
@@ -25,15 +26,17 @@ class CardSurfaces:
         info.push_constant("MAT4", "mvp")
         info.push_constant("VEC4", "crop")
         info.push_constant("INT", "stageMode")
+        info.push_constant("FLOAT", "lift")
         info.push_constant("VEC2", "origin")
         info.sampler(0, "FLOAT_2D", "source")
         info.sampler(1, "FLOAT_2D", "softSource")
         info.sampler(2, "FLOAT_2D", "artTexture")
         info.sampler(3, "FLOAT_2D", "iconAtlas")
-        info.typedef_source("struct BuiCard { vec4 bounds; vec4 fill; vec4 edge; vec4 shape; vec4 glyph; vec4 tile; vec4 ink; vec4 glyphFrac; };"
+        info.typedef_source(glass.LENS_STYLE_TYPE + "\n" + "struct BuiCard { vec4 bounds; vec4 fill; vec4 edge; vec4 shape; vec4 glyph; vec4 tile; vec4 ink; vec4 glyphFrac; };"
                             f"struct BuiCards {{ BuiCard cards[{CAPACITY}]; }};")
         info.uniform_buf(0, "BuiCards", "packet")
-        lens = glass.lens_sources()
+        info.uniform_buf(1, "LensStyle", "lensStyle")
+        lens = glass.lens_sources("card.fill", alpha_blend=True)
         rim = skin.skin_sources()
         art = style.preview_sources()
         shared = """
@@ -44,14 +47,13 @@ vec4 cardRect() {
     return bounds;
 }
 #define rect cardRect()
-#define tint card.fill
 #define motion vec4(card.shape.x, 1., 0., 0.)
 #define params vec4(card.shape.xy, 5., 0.)
 #define lower card.edge
 #define upper card.edge
 """
         for stage, (lens_source, rim_source) in enumerate(zip(lens, rim)):
-            code = (shared + "\n#define pos vec3(corner, 0.175)\n" +
+            code = (shared + "\n#define pos vec3(corner, 0.0)\n" +
                     lens_source.replace("void main()", "void drawLens()") +
                     "\n#undef pos\n#define pos corner\n" +
                     rim_source.replace("void main()", "void drawEdge()") +
@@ -60,7 +62,7 @@ vec4 cardRect() {
                     art[stage].replace("void main()", "void drawArt()") +
                     "\n#undef pos\n#undef image\n#undef radius\nvoid main(){\n")
             if stage == 0:
-                code += "drawID=stageMode==3 ? 2*(gl_InstanceID/4) : gl_InstanceID; paintLayer=stageMode==3 ? gl_InstanceID%4 : 2*(drawID&1); pixel=vec2(0.); blurMix=0.;\n"
+                code += "drawID=stageMode==3 ? 2*(gl_InstanceID/4) : gl_InstanceID; paintLayer=stageMode==3 ? gl_InstanceID%4 : 2*(drawID&1); lensLocal=vec2(0.); relativePixel=vec2(0.); blurMix=0.;\n"
                 code += "if(paintLayer==3){vec4 g=card.glyph;g.y=(origin.x-g.y)-card.glyphFrac.x; uv=card.tile.xy+corner*card.tile.zw; gl_Position=mvp*vec4(g.xy+corner*g.zw,0.,1.);return;}\n"
             else:
                 code += "if(paintLayer==3){fragColor=vec4(card.ink.rgb,card.ink.a*texture(iconAtlas,uv).a);return;}\n"
@@ -125,7 +127,9 @@ vec4 cardRect() {
         shader.uniform_float("origin", (top, 1.))
         shader.uniform_float("crop", owner["sample_rect"])
         shader.uniform_sampler("source", textures.base[0])
-        shader.uniform_sampler("softSource", textures.strong[0])
+        shader.uniform_sampler("softSource", textures.base[0])
+        shader.uniform_float("lift", glass.active_lift.get())
+        shader.uniform_block("lensStyle", glass._optics_buffer(glass.active_optics.get(), (0., 0., 0., 0.)))
         shader.uniform_sampler("artTexture", texture if texture is not None else textures.base[0])
         shader.uniform_sampler("iconAtlas", icons._texture)
         shader.uniform_int("stageMode", 3)
@@ -184,7 +188,9 @@ vec4 cardRect() {
         shader.uniform_float("origin", (top, 1.))
         shader.uniform_float("crop", owner["sample_rect"])
         shader.uniform_sampler("source", textures.base[0])
-        shader.uniform_sampler("softSource", textures.strong[0])
+        shader.uniform_sampler("softSource", textures.base[0])
+        shader.uniform_float("lift", glass.active_lift.get())
+        shader.uniform_block("lensStyle", glass._optics_buffer(glass.active_optics.get(), (0., 0., 0., 0.)))
         shader.uniform_sampler("artTexture", textures.base[0])
         shader.uniform_sampler("iconAtlas", textures.base[0])
         shader.uniform_int("stageMode", 0)
@@ -202,7 +208,7 @@ def draw_card_surfaces(canvas, key, palette, x, top, sx, sy, scale, shift):
     if painter is False:
         return False
     count = len(getattr(canvas, "_style_cards", ())) + len(getattr(canvas, "_style_surfaces", ()))
-    if not 4 <= count <= 256 or not float(top).is_integer() or not glass._strong_blur(owner):
+    if not 4 <= count <= 256 or not float(top).is_integer():
         return False
     if painter is None:
         try:
