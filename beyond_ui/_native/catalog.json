@@ -65,6 +65,10 @@
       "directory": "packages/windows-x86_64/d13f752e3b9c",
       "manifest_sha256": "4fba691c2261c5d5d8c30258905cab2e3ae592d7a526ba847789915d41321147"
     },
+    "windows-x86_64/02f0899d78e3": {
+      "directory": "packages/windows-x86_64/02f0899d78e3",
+      "manifest_sha256": "28eec4d6083c6d77c7dfd8d84bbe80e681558033e37ef21131598e4e2e991f96"
+    },
     "darwin-arm64/02f0899d78e3": {
       "directory": "packages/darwin-arm64/02f0899d78e3",
       "manifest_sha256": "bce3eda8ad2f43fd67ec02fc688aaaa50001d232af996cca4c56f83292c85efe"
