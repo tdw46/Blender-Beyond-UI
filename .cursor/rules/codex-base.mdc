@@ -1,0 +1,8 @@
+---
+description: Codex instructions and Tyler's base rules stay in force
+alwaysApply: true
+---
+
+Read `AGENTS.md` in this project and `/Users/tylerwalker/.codex/AGENTS.md` before editing. Both apply in full. Do not drop instructions from either. The shared base rules marked `cursor-codex-base-rules:2026-11-24` are additive.
+
+<!-- cursor-codex-base-rules:2026-11-24 -->

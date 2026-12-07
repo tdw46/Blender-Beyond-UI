@@ -24,6 +24,27 @@ class IntegrationTests(unittest.TestCase):
         namespace["unregister"]()
         self.assertEqual(calls, ["register", "adopt", "unregister"])
 
+    def test_native_choice_keeps_addon_registered_and_can_readopt(self):
+        calls = []
+        ns = dict(__name__="consumer", register=lambda: calls.append("register"),
+                  unregister=lambda: calls.append("unregister"))
+        controller = integrate(ns, enabled=lambda: False)
+        def adopt():
+            calls.append("adopt")
+            controller.ui = NS(unregister=lambda: calls.append("detach"))
+        controller.adopt = adopt
+        ns["register"]()
+        self.assertTrue(controller.running)
+        self.assertEqual(controller.status["state"], "native")
+        controller.set_enabled(True)
+        controller.set_enabled(True)
+        controller.set_enabled(False)
+        self.assertTrue(controller.running)
+        controller.set_enabled(True)
+        ns["unregister"]()
+        self.assertEqual(calls, ["register", "adopt", "detach", "adopt", "detach", "unregister"])
+        self.assertFalse(controller.running)
+
     def test_panel_selection(self):
         named = type("PanelClass", (), {"bl_idname": "TEST_PT_custom"})
         unnamed = type("TEST_PT_other", (), {})

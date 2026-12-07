@@ -30,6 +30,7 @@ _LAYOUT = {
 }
 _NUMERIC = {"units", "precision", "value_width", "slider", "disabled_accent"}
 _VISUAL = {
+    "attention",
     "enum_style",
     "button_artwork",
     "label_artwork",
@@ -220,6 +221,9 @@ def normalize(*presets, **options):
             if not isinstance(value, Mapping) or value.keys() - _COLORS:
                 raise ValueError("colors must map shared theme roles to colors")
             result[key] = {k: color(v) for k, v in value.items()}
+        elif key == "attention":
+            if type(value) is not bool:
+                raise ValueError("attention must be Boolean")
         elif key == "motion":
             from .animation import AnimationSettings
 
@@ -465,6 +469,8 @@ def apply(layout, values, scope):
             or values["template"] not in sheet.to_dict()["geometry_variants"]
         ):
             raise ValueError("template requires a named StyleSheet geometry variant")
+    if "attention" in values and any(c.kind != "button" for c in _leaves(target)):
+        raise ValueError("attention requires an action button")
     visual = {k: v for k, v in values.items() if k not in _LAYOUT}
     staged = [(c, prepare_control(c, visual)) for c in _leaves(target)]
     if scope == "last" and not isinstance(target, Group):
@@ -503,6 +509,14 @@ def apply(layout, values, scope):
             layout.canvas.cancel()
     for control, prepared in staged:
         apply_control(control, visual, prepared)
+        if "attention" in visual:
+            entries = layout.canvas._attention_controls
+            if visual["attention"]:
+                entries[control.key] = control
+            else:
+                entries.pop(control.key, None)
+                control.motion.clear()
+                control.motion.attention_seen = False
     if "template" in values:
         sheet.apply(layout.canvas, variant=values["template"])
     layout.canvas.invalidate()

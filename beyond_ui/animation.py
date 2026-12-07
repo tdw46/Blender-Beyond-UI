@@ -87,6 +87,9 @@ class Motion:
         self.regions = {}
         self.tracks = {}
         self.positions = {}
+        self.attention_start = None
+        self.attention_seen = False
+        self.attention_cycle = -1
         self.hover = self.pressed = self.pointer = None
         self.parents = ()
         self.bind(())
@@ -130,7 +133,8 @@ class Motion:
         return next((p.speed for p in reversed(self.parents) if p.speed != 1.0), 1.0)
 
     def clear(self):
-        changed = bool(self.tracks or self.positions)
+        changed = bool(self.tracks or self.positions or self.attention_start is not None)
+        self.attention_start = None
         self.tracks.clear()
         self.positions.clear()
         self.hover = self.pressed = self.pointer = None
@@ -172,10 +176,34 @@ class Motion:
         if self.wake:
             self.wake(self)
 
+    def attention(self):
+        if self.attention_seen or not self.strength:
+            return
+        self.attention_seen = True
+        self.attention_start = self.clock()
+        self.attention_cycle = 0
+        self.pulse("body", 0.06)
+
+    def attention_amount(self):
+        if self.attention_start is None or not self.strength:
+            return 0.0
+        from math import sin, pi
+        elapsed = (self.clock() - self.attention_start) * self.speed
+        if elapsed >= 6.0:
+            return 0.0
+        return sin(pi * (elapsed % 2.0) / 2.0) ** 2 * min(1.0, self.strength)
+
     def advance(self):
         from .gpu.style import SWITCH_DURATION, HANDLE_DURATION
 
         now = self.clock()
+        if self.attention_start is not None:
+            elapsed = (now - self.attention_start) * self.speed
+            if not self.strength or elapsed >= 6.0:
+                self.attention_start = None
+            elif int(elapsed / 2.0) != self.attention_cycle:
+                self.attention_cycle = int(elapsed / 2.0)
+                self.pulse("body", 0.06)
         for key, track in tuple(self.tracks.items()):
             duration = SWITCH_DURATION if track[4] else HANDLE_DURATION
             if not self.strength or (now - track[0]) * self.speed >= duration:
@@ -183,7 +211,7 @@ class Motion:
         for key, (start, _, _) in tuple(self.positions.items()):
             if not self.strength or (now - start) * self.speed >= 0.36:
                 del self.positions[key]
-        return bool(self.tracks or self.positions)
+        return bool(self.tracks or self.positions or self.attention_start is not None)
 
     def position(self, key, value):
         """Read-only eased switch travel; external changes settle immediately."""
