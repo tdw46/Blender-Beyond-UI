@@ -413,7 +413,7 @@ def paint(
             painter = getattr(canvas, "_panel_card_surfaces", None)
             # Preserve the ordinary draw order at unsupported targets or capabilities.
             grouped = (len(queued_buttons) >= 2 and painter and owner and owner["slot"] >= 0
-                       and "sample_rect" in owner and glass._strong_blur(owner))
+                       and "sample_rect" in owner)
             glyphs = []
             plans = []
             if grouped:
@@ -541,7 +541,7 @@ def paint(
     numeric_states = (
         {}
     )  # Resolve shared scene/view settings once per visible host paint.
-    with gpu_state(), typography.submitted_text(font):
+    with glass.optical_scope(glass.active_optics, getattr(canvas, "glass_optics", glass.DEFAULT_GLASS)), gpu_state(), typography.submitted_text(font):
         # Geometry is clipped via scissor rectangle as well as logical culling.
         # The caller establishes scissor enable; no unsupported getter is used.
         import gpu

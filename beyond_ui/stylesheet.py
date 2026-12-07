@@ -6,6 +6,7 @@ from math import isfinite
 from types import MappingProxyType
 from weakref import WeakSet, WeakKeyDictionary
 from .animation import AnimationSettings
+from .optics import GlassOptics
 
 _GEOMETRY = {
     "panel_scale": (0.5, 2.0),
@@ -111,6 +112,7 @@ class StyleSheet:
         variants=None,
         operators=None,
         motion=None,
+        glass=None,
         text_effects=None,
         wide_numeric_motion_scale=0.15,
         value_feedback=None,
@@ -137,6 +139,7 @@ class StyleSheet:
                 variants=variants or {},
                 operators=operators or {},
                 motion=motion or {},
+                glass=glass or {},
                 text_effects=text_effects or {},
                 wide_numeric_motion_scale=wide_numeric_motion_scale,
                 value_feedback={} if value_feedback is None else value_feedback,
@@ -197,8 +200,10 @@ class StyleSheet:
         if set(data["motion"]) - {"enabled", "strength", "speed"}:
             raise ValueError("Unknown motion token")
         AnimationSettings(**data["motion"])
+        GlassOptics(**data["glass"])
 
     def _sync_motion(self):
+        self.glass = GlassOptics(**self._data["glass"])
         m = self._data["motion"]
         self.animation.enabled = m.get("enabled", True)
         self.animation.strength = m.get("strength", 1.0)
@@ -245,6 +250,7 @@ class StyleSheet:
                 raise ValueError("Unknown geometry variant: " + str(variant))
             self._canvas_variants[canvas] = variant
         self._canvases.add(canvas)
+        canvas.glass_optics = self.glass
         original = self._original_geometry.setdefault(
             canvas, {key: getattr(canvas.theme, key) for key in _GEOMETRY}
         )

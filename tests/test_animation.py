@@ -14,6 +14,24 @@ class AnimationTests(unittest.TestCase):
         motion.region("button", (10, 10, 100, 30))
         return motion, now, wakes
 
+    def test_held_lens_reverses_and_stops_scheduling(self):
+        motion, now, _ = self.motion()
+        event = lambda value: SimpleNamespace(type="LEFTMOUSE", value=value)
+        motion.input(event("PRESS"), 20, 20)
+        now[0] = 1/60
+        self.assertAlmostEqual(motion.lift("button"), 0.18)
+        motion.input(event("RELEASE"), 900, 900)
+        self.assertAlmostEqual(motion.lift("button"), 0.18)
+        now[0] += 1/60
+        self.assertAlmostEqual(motion.lift("button"), 0.18 * 0.82)
+        motion.input(event("PRESS"), 20, 20)
+        now[0] = 2
+        self.assertFalse(motion.advance())
+        self.assertEqual(motion.lift("button"), 1.0)
+        motion.input(SimpleNamespace(type="WINDOW_DEACTIVATE"), 20, 20)
+        self.assertEqual(motion.lift("button"), 0.0)
+        self.assertFalse(motion.advance())
+
     def test_source_equation_retarget_and_exact_settle(self):
         motion, now, wakes = self.motion()
         motion.pulse("button", 0.24)

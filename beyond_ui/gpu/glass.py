@@ -12,6 +12,9 @@ from dataclasses import dataclass
 from typing import NamedTuple
 import ctypes
 import math
+from functools import lru_cache
+from struct import pack
+from ..optics import DEFAULT_GLASS, active_lift, active_optics, optical_scope
 
 _shader = _batch = None
 _lens_shader = _lens_batch = None
@@ -366,7 +369,7 @@ def draw(
             display_rect or rect,
             radius,
             (0.0, 0.0, 0.0, 0.0),
-            blur=max(0.4, blur),
+            blur=blur,
         ):
             return True
     if bridge is None or not hasattr(bridge, "bvt_probe_framebuffer"):
@@ -442,9 +445,9 @@ def draw(
                     dimensions,
                     None if viewport_source or shared_copy else _target(copy_w, copy_h),
                     _target(bw, bh),
-                    _target(bw, bh),
+                    None,
                 )
-                owner["allocations"] += 2 if viewport_source or shared_copy else 3
+                owner["allocations"] += 1 if viewport_source or shared_copy else 2
                 owner["ring"][slot] = (
                     targets  # Scratch ownership; published slot is unchanged until success.
                 )
@@ -511,8 +514,7 @@ def draw(
             crop = ((left + vx) / fw, (bottom + vy) / fh, cw / fw, ch / fh)
             if cropped:
                 crop = (0.0, 0.0, 1.0, 1.0)
-            # Downsample into base, blur horizontally, then write the finished
-            # vertical result back into base. Each pass samples a distinct target.
+            # Keep the base clear. Frosted siblings share the lazy Gaussian level.
             passes = (
                 []
                 if viewport_source
@@ -524,22 +526,6 @@ def draw(
                         (cw / bw / copy_w * 0.25, ch / bh / copy_h * 0.25, 2.0, 0.0),
                     )
                 ]
-            )
-            passes.extend(
-                (
-                    (
-                        targets.horizontal,
-                        targets.base[0],
-                        (0.0, 0.0, 1.0, 1.0),
-                        (1 / bw, 0.0, 0.0, 0.0),
-                    ),
-                    (
-                        targets.base,
-                        targets.horizontal[0],
-                        (0.0, 0.0, 1.0, 1.0),
-                        (0.0, 1 / bh, 0.0, 0.0),
-                    ),
-                )
             )
             for target, texture, uv, step in passes:
                 with target[1].bind():
@@ -563,7 +549,7 @@ def draw(
         gpu.state.viewport_set(*viewport)
         gpu.state.scissor_set(*scissor)
         gpu.state.blend_set("ALPHA")
-        if blur > 0.3 and lens(
+        if lens(
             key, display_rect or rect, radius, (0.0, 0.0, 0.0, 0.0), blur=blur
         ):
             return True
@@ -641,14 +627,12 @@ def prepare_texture(key, revision, texture, rect, *, scale=1.0):
                     dimensions,
                     None,
                     _target(bw, bh),
-                    _target(bw, bh),
+                    None,
                 )
-                owner["allocations"] += 2
+                owner["allocations"] += 1
                 owner["ring"][slot] = targets
             passes = (
                 (targets.base, texture, (0.25 / bw, 0.25 / bh, 2.0, 0.0)),
-                (targets.horizontal, targets.base[0], (1 / bw, 0.0, 0.0, 0.0)),
-                (targets.base, targets.horizontal[0], (0.0, 1 / bh, 0.0, 0.0)),
             )
             gpu.state.blend_set("NONE")
             for output, source, step in passes:
@@ -689,6 +673,7 @@ def clear():
     error = ""
     _lens_shader = _lens_batch = None
     _lens_batches.clear()
+    _optics_buffer.cache_clear()
     _lens_error = ""
 
 
@@ -717,11 +702,10 @@ def _strong_blur(owner):
             # Both horizontal passes finish before their vertical consumer.
             # Only the two final levels are sampled by controls. Scratch stays
             # with its original ring slot across asynchronous submissions.
-            targets = targets._replace(strong=_target(w, h))
+            targets = targets._replace(horizontal=_target(w, h), strong=_target(w, h))
             owner["ring"][slot] = targets
-            owner["allocations"] += 1
-        # Baseline sigma is the existing tab blur. Variances add; this extra
-        # radius produces the requested strong level without a third blur pass.
+            owner["allocations"] += 2
+        # This level filters the clear base once for all frosted siblings.
         strong = POPUP_BLUR if owner.get("popup") else 0.7
         step = math.sqrt((strong / 0.3) ** 2 - 1.0)
         gpu.state.depth_test_set("NONE")
@@ -757,53 +741,91 @@ def _strong_blur(owner):
         gpu.state.depth_mask_set(mask)
 
 
-def lens_sources():
+LENS_STYLE_TYPE = "struct LensStyle { vec4 shape; vec4 finish; vec4 tint; };"
+
+
+def lens_sources(tint_source="lensStyle.tint", *, alpha_blend=False):
+    corner_guard = """
+    float cornerPad = 3.0 * max(0.7, length(dFdx(lensLocal)) + length(dFdy(lensLocal)));
+    if (d > cornerPad) {
+        fragColor = vec4(0.0);
+        return;
+    }
+""" if alpha_blend else ""
     return (
         """
 void main(){
-    uv=pos.xy;blurMix=pos.z;
+    lensLocal=(pos.xy-0.5)*rect.zw;blurMix=pos.z;
     vec2 axis=vec2(cos(motion.z),sin(motion.z));
-    vec2 p=(pos.xy-0.5)*rect.zw;
+    vec2 p=lensLocal;
     float stretch=max(0.5,1.0+motion.w);
     // Area preserving directional deformation, with stable logical hit bounds.
     p=p/stretch+axis*dot(p,axis)*(stretch-1.0/stretch);
-    pixel=rect.xy+rect.zw*0.5+p;
-    gl_Position=mvp*vec4(pixel,0.0,1.0);
+    relativePixel=p*(1.0+0.06*lift);
+    gl_Position=mvp*vec4(rect.xy+rect.zw*0.5+relativePixel,0.0,1.0);
 }""",
-        _SMOOTH_NORMAL_GLSL
+        _SMOOTH_NORMAL_GLSL + "\n#define BUI_LENS_TINT " + tint_source + "\n"
         + """
+vec3 sampleLens(vec2 at, vec2 halfTexel){
+    vec2 coord=clamp(at,halfTexel,vec2(1.0)-halfTexel);
+    if(blurMix>=1.0) return texture(softSource,coord).rgb;
+    vec3 rgb=texture(source,coord).rgb;
+    if(blurMix>0.0) rgb=mix(rgb,texture(softSource,coord).rgb,blurMix);
+    return rgb;
+}
+vec3 lensColor(vec2 at,vec2 halfTexel){
+    float frost=lensStyle.finish.x;
+    if(frost==0.0) return sampleLens(at,halfTexel);
+    vec2 delta=vec2(frost)/crop.zw;
+    return 0.25*(sampleLens(at+delta,halfTexel)+sampleLens(at-delta,halfTexel)
+                +sampleLens(at+vec2(delta.x,-delta.y),halfTexel)
+                +sampleLens(at+vec2(-delta.x,delta.y),halfTexel));
+}
 void main(){
     float radius=min(motion.x,min(rect.z,rect.w)*0.5);
-    vec2 q=abs((uv-0.5)*rect.zw)-rect.zw*0.5+radius;
+    vec2 q=abs(lensLocal)-rect.zw*0.5+radius;
     vec2 corner=max(q,vec2(0.0));
     float d=length(corner)+min(max(q.x,q.y),0.0)-radius;
-    vec2 n=glassNormal((uv-0.5)*rect.zw,q,max(1.0,min(rect.z,rect.w)*0.10));
+""" + corner_guard + """
+    vec2 center=rect.xy+rect.zw*0.5;
+    vec2 pixel=center+relativePixel;
+    if(any(lessThan(pixel,crop.xy)) || any(greaterThan(pixel,crop.xy+crop.zw))){
+        float aa=max(fwidth(d),0.7);
+        fragColor=vec4(BUI_LENS_TINT.rgb,BUI_LENS_TINT.a*(1.0-smoothstep(-aa,aa,d)));
+        return;
+    }
+    vec2 n=glassNormal(lensLocal,q,max(1.0,min(rect.z,rect.w)*0.10));
     float pulse=sin(clamp(motion.y,0.0,1.0)*3.14159265);
     vec2 sweepAxis=vec2(0.894427,0.447214);
-    float along=dot(pixel-(rect.xy+rect.zw*0.5),sweepAxis);
+    float along=dot(relativePixel,sweepAxis);
     float bandRadius=glassWipeRadius(rect.zw);
     float extent=dot(rect.zw*0.5,sweepAxis)+bandRadius;
     float band=1.0-smoothstep(0.0,bandRadius,abs(along-mix(-extent,extent,clamp(motion.y,0.0,1.0))));
     float sweep=band*pulse;
-    float strength=0.16+0.04*pulse+(motion.y!=1.0 ? 0.04 : 0.0);
-    vec2 offset=glassOffset((uv-0.5)*rect.zw,rect.zw,strength,d,radius,sweep);
-    vec2 coord=(pixel+offset-crop.xy)/crop.zw;
-    vec2 texel=0.5/vec2(textureSize(source,0));
-    coord=clamp(coord,texel,vec2(1.0)-texel);
-    vec3 backdrop;
-    if(blurMix>=1.0) backdrop=texture(softSource,coord).rgb;
-    else {
-        backdrop=texture(source,coord).rgb;
-        if(blurMix>0.0) backdrop=mix(backdrop,texture(softSource,coord).rgb,blurMix);
+    float depth=0.5*min(rect.z,rect.w)*lensStyle.shape.x;
+    float inside=clamp(-d/max(depth,0.0001),0.0,1.0);
+    float pull=depth*lensStyle.shape.y*(1.0-sqrt(inside*(2.0-inside)));
+    vec2 deflection=n*pull;
+    vec2 coord=(center+relativePixel/(lensStyle.shape.w+0.16*lift)-deflection-crop.xy)/crop.zw;
+    vec2 halfTexel=0.5/vec2(textureSize(source,0));
+    vec3 backdrop=lensColor(coord,halfTexel);
+    vec2 spread=deflection*(0.2*lensStyle.shape.z);
+    if(dot(spread,spread)>0.04){
+        vec2 delta=spread/crop.zw;
+        backdrop.r=lensColor(coord+delta,halfTexel).r;
+        backdrop.b=lensColor(coord-delta,halfTexel).b;
     }
+    backdrop=mix(vec3(dot(backdrop,vec3(0.2126,0.7152,0.0722))),backdrop,lensStyle.finish.y);
+    vec4 tint=BUI_LENS_TINT;
     float sheet=step(1.5,blurMix);
     vec3 color=mix(backdrop,tint.rgb,clamp(tint.a,0.0,0.78)*mix(1.0,0.68,sheet));
     float rim=1.0-smoothstep(0.0,1.6,max(0.0,-d));
     float light=max(0.0,dot(n,vec2(-0.447214,0.894427)));
-    color=mix(color,vec3(1.0),rim*(0.12+0.35*light*light));
+    float shine=mix(lensStyle.finish.z,1.0,lift);
+    color=mix(color,vec3(1.0),shine*rim*(0.12+0.35*light*light));
     // Rim-led flare, evaluated locally in this draw (no bloom target/pass).
     float halo=1.0-smoothstep(0.0,5.0,max(0.0,-d));
-    color=mix(color,vec3(1.0),sheet*(0.13*rim+0.09*halo*halo)*(0.45+0.55*light));
+    color=mix(color,vec3(1.0),shine*sheet*(0.13*rim+0.09*halo*halo)*(0.45+0.55*light));
     color+=vec3(sweep*(0.03+0.575*rim+0.09*halo*halo));
     float aa=max(fwidth(d),0.7);
     fragColor=vec4(color,1.0-smoothstep(-aa,aa,d));
@@ -811,8 +833,17 @@ void main(){
     )
 
 
+@lru_cache(maxsize=96)
+def _optics_buffer(optics, tint):
+    import gpu
+
+    return gpu.types.GPUUniformBuf(pack("=12f", optics.depth, optics.bend, optics.dispersion,
+                                        optics.zoom, optics.blur_px, optics.saturation,
+                                        optics.rim_shine, 0, *tint))
+
+
 def _ensure_lens():
-    """One draw, at most two shared samples; no per-control targets."""
+    """One retained draw over shared backdrop levels."""
     global _lens_shader, _lens_batch
     if _lens_shader is not None:
         return
@@ -820,9 +851,9 @@ def _ensure_lens():
     from gpu_extras.batch import batch_for_shader
 
     interface = gpu.types.GPUStageInterfaceInfo("bvt_glass_lens_uv")
-    interface.smooth("VEC2", "uv")
-    interface.smooth("VEC2", "pixel")
-    interface.smooth("FLOAT", "blurMix")
+    interface.smooth("VEC2", "lensLocal")
+    interface.smooth("VEC2", "relativePixel")
+    interface.flat("FLOAT", "blurMix")
     info = gpu.types.GPUShaderCreateInfo()
     info.vertex_in(0, "VEC3", "pos")
     info.vertex_out(interface)
@@ -832,13 +863,15 @@ def _ensure_lens():
         ("MAT4", "mvp"),
         ("VEC4", "rect"),
         ("VEC4", "crop"),
-        ("VEC4", "tint"),
+        ("FLOAT", "lift"),
         ("VEC4", "motion"),
     ):
         info.push_constant(kind, name)
     info.sampler(0, "FLOAT_2D", "source")
     info.sampler(1, "FLOAT_2D", "softSource")
-    vertex, fragment = lens_sources()
+    info.typedef_source(LENS_STYLE_TYPE)
+    info.uniform_buf(0, "LensStyle", "lensStyle")
+    vertex, fragment = lens_sources(alpha_blend=True)
     info.vertex_source(vertex)
     info.fragment_source(fragment)
     _lens_shader = gpu.shader.create_from_info(info)
@@ -854,7 +887,7 @@ def _ensure_lens():
     _lens_batch = _lens_batches[0.4]
 
 
-def lens(key, rect, radius, tint, *, phase=1.0, stretch=0.0, angle=0.0, blur=0.4):
+def lens(key, rect, radius, tint=(1.0, 1.0, 1.0, 0.03), *, phase=1.0, stretch=0.0, angle=0.0, blur=0.0, optics=None, lift=None):
     """Consume shared blur levels; lazily prepare the stronger owner level once."""
     global _lens_error
     if _lens_error:
@@ -890,9 +923,10 @@ def lens(key, rect, radius, tint, *, phase=1.0, stretch=0.0, angle=0.0, blur=0.4
         ),
         ("rect", rect),
         ("crop", owner["sample_rect"]),
-        ("tint", tint),
+        ("lift", active_lift.get() if lift is None else max(0.0, min(1.0, lift))),
         ("motion", (radius, phase, angle, stretch)),
     ):
         _lens_shader.uniform_float(name, value)
+    _lens_shader.uniform_block("lensStyle", _optics_buffer(optics or active_optics.get(), tuple(tint)))
     _lens_batches[level].draw(_lens_shader)
     return True
