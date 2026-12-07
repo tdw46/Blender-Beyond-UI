@@ -412,3 +412,18 @@ Preview has no polling loop and no RNA writes from drawing. External presets can
 resize a curve's packed point array; BUI reacquires point wrappers on redraw only
 when the same mapping/owner still exists and no edit is being captured. A stale
 owner never redirects an edit.
+
+## Choosing native controls
+
+`integrate(globals(), enabled=read_preference)` accepts a Boolean or a callable
+evaluated after the consuming add-on registers. Call
+`__beyond_ui_integration__.set_enabled(False)` from an event/deferred preference
+update to restore owned native callbacks and release custom UI resources while
+leaving the add-on registered. `set_enabled(True)` adopts the panels again.
+Normal add-on unregister still runs exactly once in either mode.
+
+Scene renderer selection is independent of custom drawing. Embedded panels
+still require a qualified native adapter for the exact Blender executable;
+a fork with an unknown build hash uses native controls. Viewport pixels do not
+provide native panel layout anchors. Neither this setting nor the glow feature
+changes that admission boundary.

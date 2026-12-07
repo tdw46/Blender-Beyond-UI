@@ -248,6 +248,7 @@ class Canvas(Group):
         self._animation_parents = ()
         self._animation_wake = None
         self._moving = set()
+        self._attention_controls = {}
         self._motion_owners = {}
         self._motion_focus = None
         self.theme = theme or Theme()
@@ -1895,6 +1896,14 @@ class Canvas(Group):
         if getattr(self, "prefer_native_panel_paint", False):
             from .gpu.panel_painter import native_painter
             paint = native_painter() or paint
-        return paint(
+        active_attention = ()
+        if self._attention_controls:
+            from .attention import prepare
+            active_attention = prepare(self, rect, clip)
+        result = paint(
             self, rect, clip, preferences=preferences, font=font, backdrop=backdrop, overlays=overlays
         )
+        if active_attention:
+            from .attention import draw
+            draw(self, active_attention, rect, clip, preferences, font)
+        return result

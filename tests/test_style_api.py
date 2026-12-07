@@ -8,6 +8,30 @@ from test_numeric import codec
 
 
 class InlineStyleTests(unittest.TestCase):
+    def test_attention_is_visible_finite_and_button_only(self):
+        from beyond_ui.attention import prepare
+        ui = Layout()
+        button = ui.group.button("next", "Open Controls", lambda: None)
+        style(ui, attention=True)
+        ui.canvas.arrange(320)
+        rect = (0, 0, 320, ui.canvas.height)
+        self.assertEqual(len(prepare(ui.canvas, rect, rect)), 1)
+        self.assertTrue(button.motion.attention_seen)
+        prepare(ui.canvas, rect, (1000, 1000, 20, 20))
+        self.assertIsNone(button.motion.attention_start)
+        self.assertFalse(button.motion.advance())
+        style(ui, attention=False)
+        self.assertFalse(ui.canvas._attention_controls)
+        style(ui, attention=True, display="none")
+        ui.canvas.arrange(320)
+        self.assertFalse(prepare(ui.canvas, rect, rect))
+        self.assertFalse(button.motion.advance())
+        ui.label(text="Read only")
+        with self.assertRaises(ValueError):
+            style(ui, attention=True)
+        with self.assertRaises(ValueError):
+            normalize(attention=2)
+
     def test_prepared_style_owns_input_and_matches_recorded_and_immediate_layout(self):
         from beyond_ui import prepare_style
         options = {"padding": [2, 4], "text_effects": {"shadow": False}}

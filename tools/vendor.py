@@ -25,8 +25,10 @@ def vendor(destination, *, replace=False):
         raise ValueError(
             "Destination exists; --replace requires a prior vendor-record.json"
         )
+    previous_record = {}
     if target.exists():
         record = json.loads((target / MARKER).read_text())
+        previous_record = record
         if record.get("repository") != "Blender-Beyond-UI":
             raise ValueError("Destination is not a Beyond UI vendor record")
         actual = {
@@ -77,6 +79,10 @@ def vendor(destination, *, replace=False):
                 dirty = bool(status.stdout) if status.returncode == 0 else None
         except OSError:
             pass  # Source ZIPs still have exact per-file provenance, without Git.
+        catalog_path = copied / "_native/catalog.json"
+        packages = json.loads(catalog_path.read_text()).get("packages", {}) if catalog_path.exists() else {}
+        native_builds = {key: value for key, value in previous_record.get("native_builds", {}).items()
+                         if value.get("manifest_sha256") == packages.get(key, {}).get("manifest_sha256")}
         (copied / MARKER).write_text(
             json.dumps(
                 dict(
@@ -84,6 +90,7 @@ def vendor(destination, *, replace=False):
                     commit=commit,
                     working_tree_changes=dirty,
                     files=files,
+                    **({"native_builds": native_builds} if native_builds else {}),
                 ),
                 indent=2,
             )

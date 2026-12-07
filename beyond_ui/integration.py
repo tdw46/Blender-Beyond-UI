@@ -59,7 +59,8 @@ def _owned_classes(base, owner):
 
 
 class Integration:
-    def __init__(self, namespace, options, include_panels, exclude_panels, popup_operators=None):
+    def __init__(self, namespace, options, include_panels, exclude_panels, popup_operators=None, enabled=True):
+        self.enabled = enabled
         self.popup_operators = popup_operators
         self.include_panels = include_panels
         self.exclude_panels = exclude_panels
@@ -92,7 +93,10 @@ class Integration:
                 return None
             result = self.original_register(*args, **kwargs)
             try:
-                self.adopt()
+                if self.enabled() if callable(self.enabled) else self.enabled:
+                    self.adopt()
+                else:
+                    self.report["state"] = "native"
             except Exception:
                 self.stop()
                 self.original_unregister()
@@ -178,10 +182,9 @@ class Integration:
             self.ui._runtime = runtime
             runtime.register()
 
-    def stop(self):
+    def detach(self):
         ui, self.ui = self.ui, None
-        self.running = False
-        self.report["state"] = "installed"
+        self.report["state"] = "native"
         router, self.router = self.router, None
         if self.list_ids is not None:
             self.list_ids.close()
@@ -190,6 +193,24 @@ class Integration:
             router.close()
         if ui is not None:
             ui.unregister()
+
+    def stop(self):
+        self.detach()
+        self.running = False
+        self.report["state"] = "installed"
+
+    def set_enabled(self, enabled):
+        self.enabled = bool(enabled)
+        if not self.running:
+            return
+        if not self.enabled:
+            self.detach()
+        elif self.ui is None:
+            try:
+                self.adopt()
+            except Exception:
+                self.detach()
+                raise
 
     def refresh(self):
         """Explicit invalidation for exceptional dependencies outside draw()."""
@@ -237,7 +258,7 @@ def _panel_ids(value):
     return ids
 
 
-def integrate(namespace, *, include_panels=None, exclude_panels=(), popup_operators=None, **options):
+def integrate(namespace, *, include_panels=None, exclude_panels=(), popup_operators=None, enabled=True, **options):
     """Call once at the end of the add-on entry module: ``integrate(globals())``.
 
     By default all eligible panels are adopted. Use include_panels for an
@@ -271,7 +292,7 @@ def integrate(namespace, *, include_panels=None, exclude_panels=(), popup_operat
     owner = namespace.get("__package__") or namespace.get("__name__")
     AddonUI(owner, **options)
     integration = Integration(namespace, options, None if include_panels is None else _panel_ids(include_panels), _panel_ids(exclude_panels),
-                              None if popup_operators is None else _panel_ids(popup_operators))
+                              None if popup_operators is None else _panel_ids(popup_operators), enabled=enabled)
     integration.install()
     namespace["__beyond_ui_integration__"] = integration
     return integration
