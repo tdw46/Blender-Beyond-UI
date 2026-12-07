@@ -16,7 +16,7 @@
     1,
     3
   ],
-  "confidence": "Existing 1\u20132 turn QA range retained for prior Windows scope. New unknown-fork host architecture is unestimated pending placement requirements; no universal-build claim.",
+  "confidence": "The prior Windows estimate remains 1\u20132 QA turns. Build-independent final-window capture and unknown-fork placement remain unestimated.",
   "basis": "CamKeys disposable Metal test: native/custom roundtrip, real button pixel change, renderer-independent button hashes, retained shader/glass resources. CPU draw median 0.43 ms active, 0.41 ms settled; not whole-viewport FPS or Windows proof.",
   "excludes": [
     "user review waits",
@@ -120,7 +120,7 @@
     "Actual Windows Vulkan/OpenGL Uraraka 2.5/50/250 mm buffers/PNGs and matched native-on/off comparisons are retained locally, alongside repeated pixel-identical OpenGL guarded-query comparisons. These are actual GPU samples, not continuous display recordings. No new Metal captures or full-size foreground FPS claim.",
     "Curve point editing: real RNA insertion/cancel/remove tests on 4.2/5.2; no dedicated interaction GIF yet. Shadow portability: physical NVIDIA Vulkan/OpenGL qualification is complete for 5.2.2 d13f752e3b9c; foreign builds remain separate."
   ],
-  "latest_progress": "Added finite primary-action glow and lifecycle-safe native/custom UI selection. 529 unit tests, one skipped; CamKeys Metal 5.3 runtime passed. Windows native adapters and compiled painter hashes unchanged. Unknown-fork embedded panel support remains unresolved. Beyond NPR rendered red/green surface changes were captured by the actual CamKeys sidebar glass on Metal 5.2.2 and 5.3.0, with stable allocation counts; no renderer-specific hook added.",
+  "latest_progress": "Finite primary-action glow and native/custom preference passed CamKeys Metal 5.3. The native sidebar glass captured Beyond NPR red and green surface changes on Metal 5.2.2 and 5.3.0 with stable allocation counts. The public-only prototype passed Metal controls, scrolling, enums and offscreen parity. Its viewport callback received the overlay instead of the final Beyond NPR composite, and CPU readback was slower than the native route. The public-only prototype remains outside the production host.",
   "estimate_review": "Finite attention and UI choice implementation complete. Native Windows replay remains separate. Unknown Blender-fork panel anchoring adds unestimated architecture work; viewport-pixel sampling cannot supply native panel layout anchors.",
   "time_summary": "Requested minimal picker check complete; no remaining implementation or capture estimate for this scope. Broader desktop popup/input requalification remains separate and is not estimated here.",
   "observed_pace": {
@@ -1004,7 +1004,7 @@
   },
   "workflow_review": "2026-11-10: CamKeys development and packaging restored to /Users/tylerwalker/Documents/Blender/extensions/user_default/CamKeys. Installed HEAD verified equal to origin/master e500cdb; existing local documentation/security exclusions preserved. Canonical v4.0.0 ZIP rebuilt and package registration verified. No change to the completed picker QA estimate.",
   "unestimated_scope": [
-    "Custom controls on unknown Blender forks without exact native panel adapters; placement decision pending."
+    "Build-independent final-window GPU capture and embedded panel placement. Public-only prototype retained outside production after renderer and performance acceptance failed."
   ],
   "completed_work": [
     {
