@@ -61,7 +61,11 @@ def setup():
         ui.register(PUBLIC_TEST_PT_controls)
         runtime=ui._runtime
         runtime.start()
-        host=runtime.hosts[PUBLIC_TEST_PT_controls]
+        from beyond_ui.hosts.public_panel import PublicPanelHost
+        runtime.hosts[PUBLIC_TEST_PT_controls].close()
+        host=PublicPanelHost(runtime,PUBLIC_TEST_PT_controls,'Explicit viewport host fixture')
+        runtime.hosts[PUBLIC_TEST_PT_controls]=host
+        assert host.start()
         assert host.public_api
         area=next(a for a in bpy.context.window.screen.areas if a.type=='VIEW_3D')
         area.spaces.active.show_region_ui=True

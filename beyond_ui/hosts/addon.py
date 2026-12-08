@@ -128,7 +128,7 @@ class Runtime:
         def open_controls(operator, context):
             definition = next((d for d in runtime.definitions if d.__name__ == operator.panel), None)
             host = runtime.hosts.get(definition)
-            if host is None or not getattr(host, "public_api", False) or host.bridge is None:
+            if host is None or not callable(getattr(host, "open", None)) or host.bridge is None:
                 return {"CANCELLED"}
             host.open(context)
             runtime.schedule_start()
@@ -231,6 +231,11 @@ class Runtime:
                     return {"PASS_THROUGH"}
             elif window is not None:
                 self.native_scroll.clear(window.as_pointer())
+        elif event.type in {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE"} and window is not None:
+            key = panel_scroll_region(context, event)
+            previous = self.native_scroll.windows.get(window.as_pointer())
+            if previous and previous[0] == key and 0 <= time.monotonic()-previous[1] < self.native_scroll.settle_seconds:
+                return {"PASS_THROUGH"}
         elif window is not None and (
             event.type == "WINDOW_DEACTIVATE"
             or (getattr(event, "value", None) == "PRESS"
@@ -275,6 +280,16 @@ class Runtime:
                 return {"RUNNING_MODAL"}
         if scroll_key is not None:
             self.native_scroll.remember(scroll_key, scroll_time)
+            for host in self.hosts.values():
+                record = getattr(host, "records", {}).get(scroll_key)
+                if record:
+                    canvas = record["canvas"]
+                    canvas.hover = None
+                    if canvas._motion_focus:
+                        canvas._motion_focus.hover = None
+                        canvas._motion_focus.pointer = None
+                    from ..tooltips import hide_all
+                    hide_all(canvas)
         return {"PASS_THROUGH"}
 
     def schedule_start(self):
@@ -297,7 +312,11 @@ class Runtime:
                 from .public_panel import PublicPanelHost
                 reason = host.reason
                 host.close()
-                host = PublicPanelHost(self, definition, reason)
+                if (definition.bl_space_type, definition.bl_region_type) == ('VIEW_3D', 'UI'):
+                    from .public_sidebar import PublicSidebarHost
+                    host = PublicSidebarHost(self, definition, reason)
+                else:
+                    host = PublicPanelHost(self, definition, reason)
                 self.hosts[definition] = host
                 host.start()
         if any(h.bridge for h in self.hosts.values()):
@@ -322,7 +341,7 @@ class Runtime:
             if self.adopt and instance is not None:
                 self.draw_functions[definition](instance, context)
             return
-        if getattr(host, "public_api", False) and not host.rendering:
+        if getattr(host, "public_api", False) and not getattr(host, "embedded", False) and not host.rendering:
             host.launcher(native, context)
             return
         window_key = context.window.as_pointer()
@@ -660,7 +679,7 @@ class Runtime:
             "panels": {
                 d.__name__: {
                     "available": h.bridge is not None,
-                    "host": "public-window" if getattr(h, "public_api", False) else "native-embedded",
+                    "host": "public-sidebar" if getattr(h, "embedded", False) else ("public-window" if getattr(h, "public_api", False) else "native-embedded"),
                     "native_adapter_reason": getattr(h, "native_reason", ""),
                     "reason": h.reason,
                     "menus": h.menu_adapter_reason,
