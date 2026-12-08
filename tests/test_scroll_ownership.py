@@ -49,6 +49,20 @@ class ScrollOwnership(TestCase):
                     self.assertEqual(sum(c.args[1].type == kind for c in host.event.call_args_list), 1)
                     self.assertEqual(self.send(rt, ctx, event(kind, x=400), 2.55), {'RUNNING_MODAL'})
 
+    def test_hover_work_suppressed_only_during_owned_gesture(self):
+        rt, host = self.setup_runtime(); ctx=context()
+        self.send(rt, ctx, event('TRACKPADPAN'), 1)
+        host.event.reset_mock()
+        self.assertEqual(self.send(rt, ctx, event('MOUSEMOVE', value='NOTHING'), 1.1), {'PASS_THROUGH'})
+        host.event.assert_not_called()
+        self.send(rt, ctx, event('MOUSEMOVE', value='NOTHING'), 1.31)
+        host.event.assert_called_once()
+        host.event.reset_mock()
+        self.send(rt, ctx, event('TRACKPADPAN'), 2)
+        host.event.reset_mock()
+        self.send(rt, ctx, event('MOUSEMOVE', x=20, value='NOTHING'), 2.1)
+        host.event.assert_called_once()
+
     def test_first_gesture_on_list_is_not_delayed(self):
         rt, host = self.setup_runtime(); host.event.return_value = True
         for now in (1, 1.01, 1.2, 2):
