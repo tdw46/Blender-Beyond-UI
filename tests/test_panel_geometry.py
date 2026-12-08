@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace as NS
 
-from beyond_ui.panel_geometry import available_width, measured_gutter, pixel_scale
+from beyond_ui.panel_geometry import available_width, measured_gutter, measured_sidebar_rect, pixel_scale
 
 
 class NativePanelGeometryTests(unittest.TestCase):
@@ -27,3 +27,13 @@ class NativePanelGeometryTests(unittest.TestCase):
             region = NS(view2d=NS(region_to_view=lambda x, y: (x, span if y else 0)))
             self.assertEqual(pixel_scale(region, 1.5), 1.5)
         self.assertEqual(available_width(2, 1.5, 50), 1)
+
+    def test_sidebar_rect_uses_the_rasterized_row_pitch(self):
+        rect, scale = measured_sidebar_rect(
+            [(128, 20, 320, 472), (0, 20, 320, 600), (256, 20, 320, 344)],
+            400, 1.025,
+        )
+        self.assertEqual(scale, 1)
+        self.assertEqual(rect, (20, 210, 320, 400))
+        scrolled, _ = measured_sidebar_rect([(128, 20, 320, 580)], 400, scale)
+        self.assertEqual(scrolled, (20, 318, 320, 400))

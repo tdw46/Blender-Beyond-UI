@@ -22,3 +22,18 @@ def available_width(region_width, scale, gutter=20):
 def measured_gutter(region_width, anchor_width, scale):
     # Reserve a half logical pixel outward at native integer rounding edges.
     return ceil(max(0, region_width - anchor_width) / scale * 2) / 2
+
+
+def measured_sidebar_rect(anchors, height, scale):
+    anchors = sorted(anchors)
+    offset, x, width, y = anchors[0]
+    last_offset, _, _, last_y = anchors[-1]
+    if last_offset > offset:
+        measured = (y - last_y) / (last_offset - offset)
+        if measured > 0 and all(
+            abs(y - marker_y - (marker_offset - offset) * measured) <= 2
+            for marker_offset, _, _, marker_y in anchors
+        ):
+            scale = measured
+    top = y + (10 + offset) * scale
+    return (x, top - height * scale, width, height * scale), scale

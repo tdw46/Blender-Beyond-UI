@@ -244,7 +244,7 @@ class SidebarPresenter:
                 samples = self._read(region, [(0, region.width)], state)
                 points = self._detect(samples, tokens, scale, region)
                 self.full_scans += 1
-            bounds = {}
+            anchors = {}
             erasers = []
             columns = {}
             for token, marks in points.items():
@@ -258,22 +258,27 @@ class SidebarPresenter:
                 paint_scale = record["scale"]
                 left = (3 * first[0] - last[0]) / 2
                 right = (3 * last[0] - first[0]) / 2
-                top = first[1] + (10 + offset) * paint_scale
-                rect = (
-                    left,
-                    top - record["height"] * paint_scale,
-                    right - left,
-                    record["height"] * paint_scale,
+                anchors.setdefault(host, []).append(
+                    (offset, left, right - left, first[1])
                 )
-                old = bounds.get(host)
-                if old is not None and max(abs(a - b) for a, b in zip(rect, old)) > 2:
-                    raise RuntimeError("Public sidebar anchors disagree")
-                bounds[host] = rect
                 for cx, cy, x0, x1, color in marks:
                     pad = 10 * paint_scale
                     erasers.append(((cx - pad, cy - pad, 2 * pad, 2 * pad), color))
                     column = int(x0 - 1)
                     columns[column] = (cx, x0, x1, color)
+            bounds = {}
+            for host, marks in anchors.items():
+                record = host.records[key]
+                scale_key = region.width, region.height, record["scale"]
+                if record.get("anchor_scale_key") == scale_key:
+                    scale_y = record["anchor_scale"]
+                else:
+                    scale_y = record["scale"]
+                rect, scale_y = panel_geometry.measured_sidebar_rect(
+                    marks, record["height"], scale_y
+                )
+                record.update(anchor_scale_key=scale_key, anchor_scale=scale_y)
+                bounds[host] = rect
             state.update(
                 ranges=[(x, x + 2) for x in sorted(columns)],
                 columns=columns,
