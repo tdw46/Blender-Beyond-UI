@@ -1,5 +1,5 @@
 {
-  "reviewed": "2026-12-07 \u2014 Beyond NPR viewport glass integration",
+  "reviewed": "2026-12-07 \u2014 public host, stable scroll captures and locale coverage",
   "remaining_turns": [
     1,
     2
@@ -16,8 +16,8 @@
     1,
     3
   ],
-  "confidence": "The prior Windows estimate remains 1\u20132 QA turns. Build-independent final-window capture and unknown-fork placement remain unestimated.",
-  "basis": "CamKeys disposable Metal test: native/custom roundtrip, real button pixel change, renderer-independent button hashes, retained shader/glass resources. CPU draw median 0.43 ms active, 0.41 ms settled; not whole-viewport FPS or Windows proof.",
+  "confidence": "Previously unestimated Blender 5.3 public host now implemented and exercised on Metal. Windows/K-Cycles replay remains 1\u20132 uncertain QA turns. Unknown older builds without GPUStorageBuf remain outside new public qualification.",
+  "basis": "Closed public viewport composition, interaction, caching and absence/recovery work. Cached public/native CPU submission medians 0.439/0.463 ms; changing-source medians 1.313/0.489 ms at 840\u00d71110. Actual Beyond NPR public glass and stock 5.3/5.2.2 native regression passed. Native panel boundary scrolling: 38 allocations before versus zero after on both Metal 5.3/5.2.2, no layout rebuilds; 307 messages validated in 12 shipped languages.",
   "excludes": [
     "user review waits",
     "new multiline/preview/advanced-curve features",
@@ -25,8 +25,8 @@
   ],
   "update_policy": "Record completed work and added scope every turn. Reduce remaining budget when planned work closes; retaining or increasing it requires specific newly identified work or revised workload evidence. Do not cite generic QA uncertainty alone to erase progress. No countdown for discussion-only turns.",
   "media_gaps": [
-    "Beyond NPR glass integration: actual sidebar backdrop and renderer texture numeric comparisons, no retained screenshots/GIF. K-Cycles native adapter remains unresolved.",
-    "Finite attention: numerical Metal framebuffer comparison and timings; no dedicated GIF or Windows hardware replay. Unknown K-Cycles build remains native fallback.",
+    "Public viewport host: numerical actual NPR color/glass comparisons and interaction traces; no dedicated GIF or K-Cycles/Windows hardware replay. Public placement differs from embedded native panels.",
+    "Finite attention: numerical Metal framebuffer comparison and timings; no dedicated GIF or Windows hardware replay. Unknown compatible 5.3 builds now attempt public custom controls.",
     "Depth modes: actual Metal and Windows NVIDIA Vulkan/OpenGL controls, plus pixel-identical diagnostic emission front/side renders. No new GIF, whole-scene FPS or desktop-interaction replay.",
     "Window-level panel menus: captured Metal submenu overhanging a native editor, plus numerical opening-frame glyph comparisons. No new GIF or physical Windows capture.",
     "Composited popup glass: three matched Uraraka before/after stills; no motion GIF, frame-rate benchmark or physical Windows capture for this revision.",
@@ -1004,12 +1004,20 @@
   },
   "workflow_review": "2026-11-10: CamKeys development and packaging restored to /Users/tylerwalker/Documents/Blender/extensions/user_default/CamKeys. Installed HEAD verified equal to origin/master e500cdb; existing local documentation/security exclusions preserved. Canonical v4.0.0 ZIP rebuilt and package registration verified. No change to the completed picker QA estimate.",
   "unestimated_scope": [
-    "Build-independent final-window GPU capture and embedded panel placement. Public-only prototype retained outside production after renderer and performance acceptance failed."
+    "Unknown older builds lacking GPUStorageBuf; exact embedded native-panel placement and native-button-dependent actions through public APIs."
   ],
   "completed_work": [
     {
       "batch": "Finite action attention and native/custom UI preference",
       "details": "Three finite glow cycles using retained rounded borders and shared source spring. Parent-disable and hide cancellation, source/vendor provenance and Metal consumer runtime verified. Exact-build native admission preserved."
+    },
+    {
+      "batch": "Public window presentation and capture",
+      "details": "Closed previous POST_PIXEL composition blocker using public draw_cursor_add. Retained full-resolution GPU upload, cached UI redraw, popup glass, source revision tracking and presenter recovery passed Metal runtime checks. Native admission remains strict; customer Windows qualification remains open."
+    },
+    {
+      "batch": "Stable scroll capture and locale integration",
+      "details": "Closed live glass allocation churn at clipping edges without disabling culling or glass. Retained public chrome refreshes translated title; consumer state-switch action labels and padding verified. Existing Windows QA remains separate."
     }
   ]
 }

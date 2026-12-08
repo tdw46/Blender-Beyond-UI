@@ -163,7 +163,7 @@ class Integration:
             limits=[
                 "Routing covers owned invoke/execute callbacks and existing owned-menu keymaps; native panel headers, redo popups, auto-keymap hints and indirect helper calls remain explicit limits.",
                 "Only supported Layout calls/modes are converted; draw errors appear in status.",
-                "Exact-build embedded adapters are required for custom rendering.",
+                "Qualified native adapters embed controls; compatible builds without an adapter use public viewport controls.",
             ],
         )
         self.ui = AddonUI(self.owner, **self.options)

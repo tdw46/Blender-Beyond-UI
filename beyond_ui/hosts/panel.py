@@ -41,6 +41,7 @@ class PanelHost:
         self.menu_adapter_reason = "Not started"
         self.menu_context_reason = "Not started"
         self.closed = False
+        self.native_unavailable = False
 
     def start(self):
         if self.bridge is not None:
@@ -50,6 +51,7 @@ class PanelHost:
         try:
             self.bridge = load()
         except BridgeUnavailable as error:
+            self.native_unavailable = True
             self.reason = str(error)
             return False
         import bpy
@@ -265,6 +267,7 @@ class PanelHost:
                 canvas.theme.radius,
                 self.bridge.library,
                 capture_rect=record["clip"],
+                stable_capture=True,
                 scale=min(
                     record["rect"][2] / max(1, canvas._width),
                     record["rect"][3] / max(1, canvas.height),
@@ -291,6 +294,9 @@ class PanelHost:
                 backdrop=backdrop, overlays=not promoted,
             )
 
+    def _tag_redraw(self, region, record):
+        region.tag_redraw()
+
     def _request_resume(self, key):
         """One deferred redraw: a tag set during paint is cleared by Blender."""
         import bpy
@@ -311,7 +317,7 @@ class PanelHost:
                     key = (window.as_pointer(), area.as_pointer(), region.as_pointer())
                     record = self.records.get(key) if key in keys else None
                     if record and record.get("resume"):
-                        region.tag_redraw()
+                        self._tag_redraw(region, record)
         return None
 
     def _after_draw(self):
@@ -392,13 +398,13 @@ class PanelHost:
                 ):
                     canvas.blur_focus()
                     canvas.context_focus = None
-                    region.tag_redraw()
+                    self._tag_redraw(region, record)
                 if canvas.hover is not None:
                     canvas.hover = None
                     if canvas._motion_focus:
                         canvas._motion_focus.hover = None
                         canvas._motion_focus.pointer = None
-                    region.tag_redraw()
+                    self._tag_redraw(region, record)
                 from ..tooltips import hide_all
                 hide_all(canvas)
                 continue
@@ -429,7 +435,7 @@ class PanelHost:
                     )[0],
                 )
             if consumed or old_hover != canvas.hover or old_overlay is not canvas.overlay:
-                region.tag_redraw()
+                self._tag_redraw(region, record)
             if consumed:
                 if (
                     event.type in {"LEFTMOUSE", "RIGHTMOUSE", "APP", "F10"}
@@ -499,7 +505,7 @@ class PanelHost:
                 window, area, region = owner
                 with bpy.context.temp_override(window=window, area=area, region=region):
                     delay = menu.reveal_tip(bpy.context)
-                region.tag_redraw()
+                self._tag_redraw(region, record)
                 if delay is None:
                     self._tooltip_keys.discard(key)
                 else:
@@ -562,7 +568,7 @@ class PanelHost:
                 self._animation_keys.discard(key)
                 continue
             # One last redraw publishes exact rest when the last spring expires.
-            region.tag_redraw()
+            self._tag_redraw(region, record)
             canvas = record["canvas"]
             x, y, w, h = record["rect"]
             cx, cy, cw, ch = record["clip"]

@@ -83,6 +83,13 @@ def popup_backdrop(previous, rect, scale, *, font=None, underlay=None):
     if font is not None:
         from .typography import flush_text
         flush_text(font)
+    if getattr(state.host, "public_api", False):
+        from .public_backdrop import prepare_popup
+        prepared = prepare_popup(state.host, key, stamp, rect, scale)
+        if first:
+            state.record.update(popup_source="PUBLIC_COMPOSITE" if prepared else "UNAVAILABLE",
+                                popup_backdrop=prepared)
+        return prepared or previous
     if draw(key, stamp, rect, 0, state.host.bridge.library, scale=scale,
             prepare_only=True, popup=True, scratch=state.record):
         if first:
@@ -348,6 +355,7 @@ def draw(
     display_rect=None,
     blur=0.3,
     capture_rect=None,
+    stable_capture=False,
     viewport_present=None,
     prepare_only=False,
     popup=False,
@@ -386,7 +394,13 @@ def draw(
     top = min(vh, math.ceil(y + h) + pad)
     if right <= left or top <= bottom:
         return False
-    cw, ch = right - left, top - bottom
+    if stable_capture:
+        cw = min(vw, math.ceil(rect[2]) + 2 * pad)
+        ch = min(vh, math.ceil(rect[3]) + 2 * pad)
+        left = max(0, min(left, vw - cw))
+        bottom = max(0, min(bottom, vh - ch))
+    else:
+        cw, ch = right - left, top - bottom
     bw, bh = max(1, math.ceil(cw / (2 * scale))), max(1, math.ceil(ch / (2 * scale)))
     cropped = (
         viewport_source is None

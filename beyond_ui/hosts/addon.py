@@ -4,6 +4,7 @@ import hashlib
 import inspect
 import time
 from ..canvas import Canvas
+from ..i18n import iface
 from ..layout import Layout
 from ..context_dispatch import ShortcutRegistry
 from .panel import PanelHost
@@ -57,6 +58,7 @@ class Runtime:
         self.refresh_callback = self.refresh
         self.handlers = []
         self.native_scroll = NativeScrollGesture()
+        self.public_id = "bui" + hashlib.sha256(config.owner.encode()).hexdigest()[:16] + ".controls"
         self.input_id = (
             "bui" + hashlib.sha256(config.owner.encode()).hexdigest()[:16] + ".input"
         )
@@ -123,6 +125,25 @@ class Runtime:
         )
         bpy.utils.register_class(op)
         self.classes.append(op)
+        def open_controls(operator, context):
+            definition = next((d for d in runtime.definitions if d.__name__ == operator.panel), None)
+            host = runtime.hosts.get(definition)
+            if host is None or not getattr(host, "public_api", False) or host.bridge is None:
+                return {"CANCELLED"}
+            host.open(context)
+            runtime.schedule_start()
+            return {"FINISHED"}
+
+        public_op = type(self.public_id.replace(".", "_OT_"), (bpy.types.Operator,), {
+            "__module__": self.config.owner,
+            "bl_idname": self.public_id,
+            "bl_label": "Open Custom Controls",
+            "bl_options": {"INTERNAL"},
+            "__annotations__": {"panel": bpy.props.StringProperty()},
+            "execute": open_controls,
+        })
+        bpy.utils.register_class(public_op)
+        self.classes.append(public_op)
         for definition in self.definitions:
             host = PanelHost(
                 self.config.owner + ":" + definition.__name__,
@@ -271,8 +292,14 @@ class Runtime:
 
         if not self.active:
             return None
-        for host in self.hosts.values():
-            host.start()
+        for definition, host in tuple(self.hosts.items()):
+            if not host.start() and host.native_unavailable and not getattr(host, "public_api", False):
+                from .public_panel import PublicPanelHost
+                reason = host.reason
+                host.close()
+                host = PublicPanelHost(self, definition, reason)
+                self.hosts[definition] = host
+                host.start()
         if any(h.bridge for h in self.hosts.values()):
             namespace, name = self.input_id.split(".")
             op = getattr(getattr(bpy.ops, namespace), name)
@@ -291,12 +318,15 @@ class Runtime:
     def draw(self, definition, native, context, *, instance=None):
         host = self.hosts[definition]
         if host.bridge is None:
-            native.label(text="Beyond UI: " + host.reason, icon="INFO")
+            native.label(text=iface("Beyond UI: {reason}").format(reason=iface(host.reason)), translate=False, icon="INFO")
             if self.adopt and instance is not None:
                 self.draw_functions[definition](instance, context)
             return
+        if getattr(host, "public_api", False) and not host.rendering:
+            host.launcher(native, context)
+            return
         window_key = context.window.as_pointer()
-        if window_key not in self.running and (not self.config.defer_panel_input or window_key in self.failed_inputs):
+        if not getattr(host, "rendering", False) and window_key not in self.running and (not self.config.defer_panel_input or window_key in self.failed_inputs):
             native.operator(self.input_id, text="Enable Panel Input")
         key = host._key(context)
         # Active context changes revoke all captured RNA rather than guessing names.
@@ -497,7 +527,7 @@ class Runtime:
 
     def draw_canvas(self, host, native, context, canvas):
         if not host.draw(native, context, canvas):
-            native.label(text="Custom panel unavailable: " + host.reason, icon="INFO")
+            native.label(text=iface("Custom panel unavailable: {reason}").format(reason=iface(host.reason)), translate=False, icon="INFO")
         elif self.config.defer_panel_input:
             key = context.window.as_pointer()
             if key not in self.running and key not in self.failed_inputs:
@@ -630,9 +660,13 @@ class Runtime:
             "panels": {
                 d.__name__: {
                     "available": h.bridge is not None,
+                    "host": "public-window" if getattr(h, "public_api", False) else "native-embedded",
+                    "native_adapter_reason": getattr(h, "native_reason", ""),
                     "reason": h.reason,
                     "menus": h.menu_adapter_reason,
                     "property_contributions": h.menu_context_reason,
+                    "glass_errors": sorted({r["glass_error"] for r in h.records.values() if r.get("glass_error")}),
+                    "public_captures": sum(s["backdrop"].captures for s in getattr(h, "sessions", {}).values()),
                 }
                 for d, h in self.hosts.items()
             },
