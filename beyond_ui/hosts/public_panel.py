@@ -61,19 +61,14 @@ class PublicPanelHost(PanelHost):
             return True
         import bpy
         from ..gpu.typography import Fonts
-        if not callable(getattr(bpy.types.WindowManager, 'draw_cursor_add', None)):
-            self.reason = 'Public window presentation is unavailable in this Blender build'
-            return False
-        if not hasattr(__import__('gpu').types, 'GPUStorageBuf'):
-            self.reason = 'This Blender version lacks public GPU storage buffers'
-            return False
         try:
             self.font = Fonts()
         except RuntimeError as error:
             self.reason = str(error)
             return False
         self.bridge = SimpleNamespace(records={}, library=SimpleNamespace())
-        self.cursor_handle = bpy.types.WindowManager.draw_cursor_add(self._cursor_draw, ())
+        add_cursor = getattr(bpy.types.WindowManager, 'draw_cursor_add', None)
+        self.cursor_handle = add_cursor(self._cursor_draw, ()) if callable(add_cursor) else None
         for space in (bpy.types.SpaceView3D, bpy.types.SpaceProperties):
             handle = space.draw_handler_add(self._source_draw, (), 'WINDOW', 'POST_PIXEL')
             self.handlers.append((space, handle, 'WINDOW'))
@@ -188,6 +183,11 @@ class PublicPanelHost(PanelHost):
         key = self._key(context)
         if key in self.sessions:
             self.source_revisions[key] = self.source_revisions.get(key, 0) + 1
+            if self.cursor_handle is None:
+                from ..gpu.paint import gpu_state
+                with gpu_state():
+                    self._render(cached=True)
+                return
             if self.sessions[key]['standby']:
                 from ..gpu.paint import gpu_state
                 with gpu_state():
@@ -283,7 +283,8 @@ class PublicPanelHost(PanelHost):
                 x,y,w,h = rect
                 return rect if cached else (x+ox,y+oy,w,h)
             backdrop = (id(self), key)
-            if not cached:
+            local = self.cursor_handle is None
+            if not cached or local:
                 capture = translated(record['capture'])
                 source_revision = self.source_revisions.get(key, 0)
                 texture = session['backdrop'].capture(capture, source_revision)
@@ -297,20 +298,20 @@ class PublicPanelHost(PanelHost):
                 backdrop = record.get('backdrop')
             owner = glass._owners.get(backdrop)
             previous_rect = owner.get('sample_rect') if owner else None
-            if cached and previous_rect:
+            if cached and not local and previous_rect:
                 x,y,w,h = previous_rect
                 owner['sample_rect'] = (x-ox,y-oy,w,h)
             canvas = record['canvas']
             from contextlib import nullcontext
             try:
-                with nullcontext() if cached else glass.popup_pass(self, key, record, (self.source_revisions.get(key, 0), canvas.backdrop_revision, session['offset'], self.frame if canvas._moving else 0)):
+                with nullcontext() if cached and not local else glass.popup_pass(self, key, record, (self.source_revisions.get(key, 0), canvas.backdrop_revision, session['offset'], self.frame if canvas._moving else 0)):
                     canvas.paint(translated(record['rect']), translated(record['clip']), font=self.font, preferences=context.preferences, backdrop=backdrop)
                 chrome = record['chrome']
                 chrome.set_text_measure(canvas.text_measure, canvas._text_measure_key)
                 chrome.arrange(record['chrome_rect'][2]/record['scale'])
                 chrome.paint(translated(record['chrome_rect']), translated(record['chrome_rect']), font=self.font, preferences=context.preferences, backdrop=backdrop)
             finally:
-                if cached and previous_rect:
+                if cached and not local and previous_rect:
                     owner['sample_rect'] = previous_rect
             self.reason = ''
         except Exception as error:

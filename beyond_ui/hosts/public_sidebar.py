@@ -30,7 +30,8 @@ class SidebarPresenter:
         self.regions = {}
         self.pending = set()
         self.check_callback = self.check_presenter
-        self.cursor = bpy.types.WindowManager.draw_cursor_add(self.present, ())
+        add_cursor = getattr(bpy.types.WindowManager, "draw_cursor_add", None)
+        self.cursor = add_cursor(self.present, ()) if callable(add_cursor) else None
         self.handlers = [
             (
                 bpy.types.SpaceView3D.draw_handler_add(
@@ -337,6 +338,10 @@ class SidebarPresenter:
                     record["canvas"].invalidate()
                     record["resume"] = True
                     host._request_resume(key)
+            if self.cursor is None:
+                with gpu_state():
+                    self.paint(context, key, state, cached=True)
+                return
             if state["standby"]:
                 self.paint(context, key, state, cached=True)
             self.pending.add(key)
@@ -436,9 +441,9 @@ class SidebarPresenter:
             ):
                 raise RuntimeError(state["source"].error or glass.error)
         owner = glass._owners.get(backdrop)
-        if owner is None and cached:
+        if cached and (owner is None or self.cursor is None):
             crop = (0, 0, region.width, region.height)
-            texture = state["source"].capture(crop, ("region", state["revision"]))
+            texture = state["source"].capture(crop, ("region", state["revision"], self.source_revision))
             if texture is not None and glass.prepare_texture(
                 backdrop, state["source"].revision, texture, crop
             ):
@@ -473,7 +478,7 @@ class SidebarPresenter:
                 record["glass_error"] = ""
                 with (
                     nullcontext()
-                    if cached
+                    if cached and self.cursor is not None
                     else glass.popup_pass(
                         host,
                         key,
@@ -532,19 +537,10 @@ class PublicSidebarHost(PanelHost):
         self.menu_context_reason = self.menu_adapter_reason
 
     def start(self):
-        import bpy
-        import gpu
         from ..gpu.typography import Fonts
 
         if self.bridge is not None:
             return True
-        if not hasattr(gpu.types, "GPUStorageBuf") or not callable(
-            getattr(bpy.types.WindowManager, "draw_cursor_add", None)
-        ):
-            self.reason = (
-                "Public window presentation is unavailable in this Blender build"
-            )
-            return False
         self.font = Fonts()
         presenter = getattr(self.runtime, "sidebar_presenter", None)
         if presenter is None:
