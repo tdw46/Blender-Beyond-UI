@@ -184,4 +184,3 @@ def bootstrap():
     bpy.app.timers.register(setup,first_interval=.5)
     return None
 bpy.app.timers.register(bootstrap,first_interval=.5)
-
