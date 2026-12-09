@@ -1,5 +1,5 @@
 {
-  "reviewed": "2026-12-08 \u2014 public sidebar and native scroll input checked; live scene hitches remain open",
+  "reviewed": "2026-12-08 \u2014 release review for CamKeys vendor update and older Metal capture repair",
   "remaining_turns": [
     1,
     1
@@ -16,7 +16,7 @@
     0.5,
     1.5
   ],
-  "confidence": "Public sidebar and input correctness verified on Metal. Live two-finger scrolling improved subjectively but remains hitchy; scene evaluation and viewport rendering remain measured costs. Customer K-Cycles/N-SubTab and Windows replay remain unverified.",
+  "confidence": "CamKeys public sidebar scrolling passed on 5.1.2 and 5.3 Metal with zero idle captures/scans. Older FLOAT upload allocates once per changed capture and is slower. Native 5.3 preference/animation test passed. Windows, exact K-Cycles/N-SubTab and live scene reload remain unverified.",
   "basis": "Added measured ImagePreview anchors, retained narrow-column validation, embedded custom sidebar rendering, shared public glass, offscreen parking and teardown. Metal runtime checks cover interactions, native scrolling, scaling, simulated tab-manager nesting, idle quiescence and actual Beyond NPR. Existing qualified native adapter path remains unchanged and its preference/animation regression passed. Native scroll ownership now suppresses redundant hover work during gestures and clears stale tooltips. Python scroll batching was rejected because operator calls force dependency updates. No GPU, physics, or render-quality change. BUI unit suite: 531 tests, one skipped.",
   "excludes": [
     "user review waits",
@@ -120,8 +120,8 @@
     "Actual Windows Vulkan/OpenGL Uraraka 2.5/50/250 mm buffers/PNGs and matched native-on/off comparisons are retained locally, alongside repeated pixel-identical OpenGL guarded-query comparisons. These are actual GPU samples, not continuous display recordings. No new Metal captures or full-size foreground FPS claim.",
     "Curve point editing: real RNA insertion/cancel/remove tests on 4.2/5.2; no dedicated interaction GIF yet. Shadow portability: physical NVIDIA Vulkan/OpenGL qualification is complete for 5.2.2 d13f752e3b9c; foreign builds remain separate."
   ],
-  "latest_progress": "Embedded public sidebar controls passed Metal interaction, native scrolling, scaling, and Beyond NPR glass checks. CamKeys also verified gesture ownership with native trackpad events.",
-  "estimate_review": "Embedded sidebar support passed the tested stock Metal workflows. Windows and the customer K-Cycles configuration remain open.",
+  "latest_progress": "CamKeys adopted upstream 102dff2 and 4941800: public API capability fallback and measured sidebar row pitch. Disposable 5.1.2 Metal rejected all window-framebuffer reads; presenter now selects existing region capture only for that error. 5.3 Metal retains window capture and zero scroll texture reallocations. 535 unit tests passed, one skipped.",
+  "estimate_review": "Closed newly discovered unreadable-window capture defect. Existing Windows/customer replay budget remains unchanged; no claim of equivalent older-API capture performance or visual acceptance. No new dedicated media. Release review: same tested code prepared for main and same-version CamKeys packaging; remaining hardware QA estimates unchanged.",
   "time_summary": "The remaining estimate covers Windows and customer configuration checks on the public sidebar.",
   "observed_pace": {
     "source": "Tyler reported the last two implementation turns each took around one minute",
@@ -1018,6 +1018,10 @@
     {
       "batch": "Stable scroll capture and locale integration",
       "details": "Closed live glass allocation churn at clipping edges without disabling culling or glass. Retained public chrome refreshes translated title; consumer state-switch action labels and padding verified. Existing Windows QA remains separate."
+    },
+    {
+      "batch": "CamKeys upstream audit and older Metal capture",
+      "details": "Integrated public capability and measured row-pitch fixes. Added error-specific region capture when the window framebuffer cannot be read; unrelated GPU failures still surface. All 18 native adapter packages preserved. Existing Windows QA remains open."
     }
   ]
 }

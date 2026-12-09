@@ -366,7 +366,7 @@ class SidebarPresenter:
             state = self.regions.get(key)
             if state is None:
                 continue
-            standby = state["seen"] != state.get("draw_generation", 0)
+            standby = state.get("region_capture", False) or state["seen"] != state.get("draw_generation", 0)
             if standby != state["standby"]:
                 state["standby"] = standby
                 for host in self.hosts:
@@ -441,12 +441,19 @@ class SidebarPresenter:
             texture = state["source"].capture(
                 crop, (self.source_revision, state["revision"])
             )
+            if texture is None and state["source"].error == "ValueError: Trying to read color outside the extent of the framebuffer":
+                state["region_capture"] = True
+                self.pending.add(key)
+                import bpy
+                if not bpy.app.timers.is_registered(self.check_callback):
+                    bpy.app.timers.register(self.check_callback, first_interval=0)
+                return
             if texture is None or not glass.prepare_texture(
                 backdrop, state["source"].revision, texture, crop
             ):
                 raise RuntimeError(state["source"].error or glass.error)
         owner = glass._owners.get(backdrop)
-        if cached and (owner is None or self.cursor is None):
+        if cached and (owner is None or self.cursor is None or state.get("region_capture")):
             crop = (0, 0, region.width, region.height)
             texture = state["source"].capture(crop, ("region", state["revision"], self.source_revision))
             if texture is not None and glass.prepare_texture(
